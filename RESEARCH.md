@@ -1,0 +1,343 @@
+# RESEARCH.md — CausalTwin (01SNH-AI-01)
+
+Deep research for SNH'26 AI track. Started 1 Dec 2026.
+Scope: everything needed to build a *defensible* causal digital twin in six days, and to know
+what is already solved so we don't rebuild it.
+
+Every claim below marked **[verified]** was checked against the live source during this research.
+ArXiv identifiers are given so they can be re-checked.
+
+---
+
+## 1. TL;DR — five findings that change the plan
+
+1. **The term "Causal Digital Twin" is already taken, and there is a canonical origin.**
+   PG Madhavan, *Structural & Granger CAUSALITY for IoT Digital Twin*, arXiv:2203.04876 (2022),
+   defines the "Causal Digital Twin" as an SVAR model + Kalman filter + ICA, rendered as a
+   "fence graph", validated on NASA bearing data. **[verified]** We are not inventing the term;
+   we must be explicit about how we differ (we add intervention *search* under a cost budget).
+
+2. **Our simulator contains a latent confounder, so PCMCI+ alone is invalid.**
+   PCMCI+ assumes "no hidden variables". Our `maint_age` drives both `vibration` and
+   `failure_risk` and is unobserved. The correct algorithm class is **LPCMCI** (latent
+   confounders, arXiv:2007.01884) or **J-PCMCI+**. **[verified]** This is the single most
+   important technical decision in the build — get it wrong and the recovered graph is
+   systematically wrong in exactly the way the demo is supposed to disprove.
+
+3. **"Smallest intervention under a cost constraint" is a named research problem: budgeted
+   causal bandits.** Key papers: *Causal Bandits* (arXiv:1606.03203), *Budgeted and
+   Non-budgeted Causal Bandits* (arXiv:2012.07058), *Active Learning for Optimal Intervention
+   Design* (arXiv:2209.04744), *Confounded Budgeted Causal Bandits* (arXiv:2401.07578). **[verified]**
+   Using this vocabulary in the submission converts an improvised optimiser into a
+   positioned contribution.
+
+4. **There is a published head-to-head benchmark of causal vs. correlation AI for predictive
+   maintenance** (arXiv:2512.01149, 2025). **[verified]** That is a ready-made framing and an
+   evaluation protocol — and the exact claim the judges are being asked to believe.
+
+5. **DoWhy, causal-learn, tigramite and gCastle already exist and are mature.** **[verified]**
+   The build is integration + intervention design + UI, not algorithm invention. Budget
+   accordingly: two thirds of the six days is *not* machine learning.
+
+---
+
+## 2. What the problem statement actually asks for
+
+Decomposed into seven testable capabilities. Each must have an artifact in the submission.
+
+| # | Capability | Test question | Artifact |
+|---|---|---|---|
+| 1 | Ingest heterogeneous time series | Does it handle lagged, noisy, multi-rate input? | ingest log + schema |
+| 2 | Discover causal relations | Does the recovered graph match truth? | SHD / precision / recall table |
+| 3 | Separate correlation from intervention | Does it reject a strong-but-spurious edge? | the confounder experiment |
+| 4 | Simulate what-if interventions | Does `do(X=x)` produce a credible trajectory? | fan chart / rollout |
+| 5 | Predict downstream effect | Is the predicted effect close to the realised one? | effect-error table |
+| 6 | Recommend the *smallest* intervention | Is it cheaper than brute force and still sufficient? | cost vs. risk-reduction plot |
+| 7 | Explain with confidence | Can a human see why, and how sure? | graph + path highlight + interval |
+
+Capability 6 is the one nobody else will build properly. Capabilities 1–5 are table stakes;
+they are what a "causal dashboard" does. **The differentiator is 6, and 3 is the proof
+that 2 is real.**
+
+---
+
+## 3. Term lineage — who already owns "Causal Digital Twin"
+
+| Work | Year | What it does | Why we are different |
+|---|---|---|---|
+| Madhavan, *Structural & Granger Causality for IoT Digital Twin*, arXiv:2203.04876 | 2022 | SVAR + Kalman + ICA → "fence graph"; counterfactuals indicated, not built | No intervention *search*; no cost constraint; no UI |
+| *From prediction to intervention: causal digital twins for personalised clinical decision support*, DOI 10.1186/s12967-026-07895-8 | 2026 | SCM + potential outcomes + RL, clinical | Different domain; RL policy, not minimal-change recommendation |
+| *Causal Digital Twins for Cyber-Physical Security*, arXiv:2510.09616 | 2025 | Anomaly detection in ICS | Detection, not intervention recommendation |
+| Nokia Bell Labs `causal-digital-twin` repo | 2021 | Repro code for a 5G fault-mimicking model | Research repro, not a system |
+
+**Positioning sentence for the submission:**
+> Prior causal digital twins stop at detection or effect estimation. This one answers a
+> different question — *what is the cheapest change that clears the risk?* — which is a
+> budgeted intervention-search problem, not an inference problem.
+
+---
+
+## 4. Theory the build must respect
+
+- **Structural Causal Model (SCM):** a DAG plus structural equations plus exogenous noise.
+  Our simulator *is* an SCM, which is why ground truth is available.
+- **The ladder of causation** (Pearl): association → intervention → counterfactual.
+  A model that only answers rung 1 is a correlator. The PS is explicitly asking for rung 2
+  and 3.
+- **`do(X=x)`** = remove incoming edges to X, set X to x, propagate. Implemented in our
+  simulator by overriding the actuator value before propagation (`Plant.fixed`).
+- **Backdoor / frontdoor adjustment:** how an effect is identified from observational data.
+  DoWhy automates identification and, crucially, **refutation** (placebo treatment,
+  random common cause, subset validation). Refutation is what makes a claim believable to
+  a sceptical reviewer — include the refutation results, not just the estimate.
+- **Faithfulness and causal sufficiency** are the two assumptions that most often break in
+  practice. Ours break deliberately: the simulator has a latent confounder, so we must use a
+  method that tolerates it and *say so*.
+
+---
+
+## 5. Discovery — algorithm menu and the one we must use
+
+From the tigramite documentation table **[verified]**, plus causal-learn's method index.
+
+| Method | Key assumption | Handles latent confounders | Output |
+|---|---|---|---|
+| Granger / VAR | no instantaneous effects, linear | **no** | lagged edges |
+| PC | causal sufficiency, faithfulness | no | CPDAG |
+| FCI | **allows latent confounders** | **yes** | PAG |
+| GES | causal sufficiency, score-based | no | CPDAG |
+| NOTEARS / GOLEM | linear, acyclic, continuous | no | weighted DAG |
+| LiNGAM / VAR-LiNGAM | linear, non-Gaussian | no | ordered DAG |
+| PCMCI | stationarity, no contemporaneous links | no | lagged + undirected contemporaneous |
+| **PCMCI+** | stationarity, **no hidden variables** | no | time-series CPDAG |
+| **LPCMCI** | stationarity only | **yes** | time-series PAG |
+| J-PCMCI+ | multiple datasets, context confounding | partly | joint CPDAG |
+| RPCMCI | regime-dependent | no | per-regime graphs |
+
+**Decision: LPCMCI (arXiv:2007.01884) as primary, PCMCI+ as the deliberate-wrong baseline.**
+
+The comparison is the demo. Run both on the same data:
+
+- PCMCI+ (assumes no hidden variables) will attribute part of `maint_age`'s effect to
+  `vibration` — a **false edge** into `failure_risk`.
+- LPCMCI (permits latent confounders) should mark that relation as confounded (a bidirected
+  edge) rather than direct.
+
+Showing "the naive method invents an edge, ours doesn't" is a four-second visual and it is
+the literal subject of the problem statement. **That is the money shot for the AI track.**
+
+Supporting papers **[verified]**:
+- Runge, *Discovering contemporaneous and lagged causal relations...*, arXiv:2003.03685 (PCMCI+)
+- Runge et al., *High-recall causal discovery for autocorrelated time series with latent
+  confounders*, arXiv:2007.01884 (LPCMCI)
+- Gerhardus & Runge, *Causal discovery for time series from multiple datasets with latent
+  contexts*, arXiv:2306.12896 (J-PCMCI+)
+- Moraffah et al., *Causal inference for time series analysis: problems, methods and
+  evaluation* — the standard survey for evaluation practice
+
+---
+
+## 6. Estimation and refutation
+
+**DoWhy** (py-why/dowhy) **[verified]** is the end-to-end library: model → identify →
+estimate → refute. It supports backdoor, frontdoor, IV, and gives `do(x)`-style intervention
+queries through `dowhy.interpreter` / `gcm` (graphical causal model) for counterfactuals.
+
+**EconML / causal-learn** for heterogeneous effect estimation if we need per-regime effects.
+
+We use DoWhy for the **estimation** path and our own simulator for the **counterfactual
+rollout**, because the simulator is the only thing that can propagate an intervention
+forward in time with feedback. DoWhy estimates the effect; the simulator shows the
+trajectory. Both numbers must agree — that agreement is a second piece of evidence.
+
+---
+
+## 7. Minimal intervention — the actual differentiator
+
+This is the capability the PS asks for and the literature calls **budgeted causal bandits** /
+**optimal intervention design**.
+
+| Paper | ID | Relevance |
+|---|---|---|
+| *Causal Bandits: Learning Good Interventions via Causal Inference* | arXiv:1606.03203 | formalises choosing interventions to maximise a reward via causal graph |
+| *Budgeted and Non-budgeted Causal Bandits* | arXiv:2012.07058 | **the cost constraint** — exactly "smallest intervention" |
+| *Active Learning for Optimal Intervention Design in Causal Models* | arXiv:2209.04744 | which intervention to probe to find the optimum |
+| *Confounded Budgeted Causal Bandits* | arXiv:2401.07578 | budget + latent confounding — our exact setting |
+
+**Our formulation (write it this way in the submission):**
+
+```
+minimise   cost(Δ)  +  λ · risk(Δ)
+subject to risk(Δ) ≤ τ        τ = 0.25 (operator-set risk ceiling)
+           Δ ∈ admissible actuator deltas
+           |Δ|_0 ≤ k          (at most k actuators touched: "smallest")
+```
+
+Three properties that make this defensible:
+- **cost(Δ)** is declared up front (energy, downtime, wear), not invented after the fact.
+- **|Δ|₀ ≤ k** encodes "smallest" as *fewest actuators changed*, which is the operationally
+  meaningful reading — a plant manager will accept one valve change, not six coordinated ones.
+- **τ** is the operator's risk appetite, so the output is a frontier, not a single answer.
+
+Solve by exhaustive search over a discretised delta grid (the space is small: 2 actuators ×
+~9 levels = trivial), which means **the result is globally optimal and exactly reproducible** —
+no hand-waving about convergence. Report brute-force cost as the baseline it beats.
+
+---
+
+## 8. Prior art in adjacent domains (what judges may compare us to)
+
+- **Manufacturing:** *Prescriptive maintenance with causal machine learning* (arXiv:2206.01562);
+  *PriMa-Causa* (arXiv:2610.31147, 2026); *Integrating a Causal Foundation Model into a
+  Prescriptive Maintenance Framework for OEE* (arXiv:2512.00969).
+- **The killer benchmark:** *A Benchmark of Causal vs. Correlation AI for Predictive
+  Maintenance* (arXiv:2512.01149, 2025) **[verified]** — published evidence that causal models
+  beat correlational ones for maintenance decisions. Cite it; it is our thesis, already
+  peer-reviewed.
+- **Microservices / cloud:** *Root Cause Analysis for Microservice Systems based on Causal
+  Inference: How Far Are We?* (arXiv:2408.13729); *CausalRCA* (arXiv:2209.02500); *Neural
+  Granger RCA* (arXiv:2402.01140).
+- **LLM-assisted discovery:** *CausalBN-Bench* (arXiv:2404.06349), *HOLOGRAPH*
+  (arXiv:2512.24478), *Realizing LLMs' Causal Potential Requires Science-Grounded, Novel
+  Benchmarks* (arXiv:2510.16530). **Do not** build the project on an LLM guessing the graph;
+  the benchmarks show that is still unreliable. Optional garnish only.
+
+---
+
+## 9. Datasets and benchmarks
+
+| Source | What it is | Use |
+|---|---|---|
+| **Our simulator** (`sim/plant.py`) | SCM with declared ground truth, hidden confounder, controllable actuators | primary; the only source with a *known* answer key |
+| **causRCA** — github.com/causalgraph/causrca, Zenodo 15876410 | real machinery dataset for causal discovery + RCA, CIRPe 2025 | optional second validation on real data |
+| **Tennessee Eastman Process** | classic 52-variable chemical benchmark with fault scenarios | optional credibility if time permits |
+| **DoTime** (arXiv:2607.27263) | synthetic generator for interventional + counterfactual time series | reference for evaluation design |
+
+Only the simulator gives us *both* ground-truth edges *and* the ability to actually apply an
+intervention. causRCA gives realism but no intervention loop. Use causRCA to show the method
+isn't simulator-only, if day 3–4 has slack.
+
+---
+
+## 10. Evaluation protocol
+
+Report all four. A submission with two of these looks like a demo; with four it looks like a
+result.
+
+| Metric | Definition | Target |
+|---|---|---|
+| **SHD** (structural Hamming distance) | edge insertions + deletions + reversals vs. truth | ≤ 3 of 18 true edges |
+| **Precision / recall / F1** on edges | lag-aware matching | F1 ≥ 0.85 |
+| **Effect error** | \|predicted Δrisk − realised Δrisk\| / realised, from `do()` rollout | ≤ 15% |
+| **Intervention cost ratio** | cost(recommended) / cost(brute-force optimum), same risk target | ≤ 0.30 |
+
+`dodiscover.metrics.structure_hamming_dist` **[verified]** implements SHD if we don't want to
+write it. Write it anyway — it's 15 lines and it lets us report lag-aware matching.
+
+**Report the confounder experiment explicitly:**
+> PCMCI+ inserts `vibration → failure_risk` as a direct edge (false positive, latent
+> confounding). LPCMCI marks it as confounded. Ground truth: it is confounded.
+
+---
+
+## 11. Stack: reuse vs. build
+
+| Layer | Decision | Library |
+|---|---|---|
+| Simulation | **build** | numpy only — it is our ground truth and must be ours |
+| Discovery | **reuse** | `tigramite` (PCMCI+, LPCMCI) — the only mature implementation |
+| Cross-check discovery | reuse | `causal-learn` (FCI/GES) as a second opinion |
+| Effect estimation + refutation | **reuse** | `dowhy` |
+| Counterfactual rollout | **build** | our simulator, driven by `do()` |
+| Intervention optimiser | **build** | exhaustive over a discretised grid |
+| Graph rendering | reuse | a force/ dag layout in the browser |
+| UI | **build** | one page, one screen |
+
+Rule for the six days: **nothing in the "build" row may be replaced by an LLM call.** The
+submission's whole claim is that the maths is real.
+
+---
+
+## 12. Trap list
+
+1. **PCMCI+ with a latent confounder.** Use LPCMCI. If the recovered graph has a direct
+   `vibration → risk` edge, we have failed the PS's central requirement.
+2. **Correlation dressed as causation.** A heatmap is not a graph. Plot directed, lagged
+   edges with arrowheads and lag labels.
+3. **Over-large graphs.** 12 observable variables is plenty. A 52-variable graph demos badly.
+4. **Unvalidated effect estimates.** DoWhy's `refute_estimate` is not optional; a placebo test
+   that "fails to fail" is the evidence.
+5. **Simulator that is too easy.** If interventions work trivially, the optimiser has nothing
+   to solve. The valve-vs-pump tradeoff must be real (see §13).
+6. **Explaining the DAG before showing the failure.** Judges meet the problem first, the
+   maths second.
+7. **Claiming "novel method".** We are not inventing LPCMCI. Claim the *system* and the
+   *intervention formulation*, both of which are genuinely new in combination.
+
+---
+
+## 13. Current state of the build
+
+`sim/plant.py` exists: 12 observed variables, 18 ground-truth edges, one hidden confounder
+(`maint_age`), two controllable actuators, deterministic with a seed, and a `selftest`.
+
+**Known calibration defect (found by the selftest, unfixed):** opening `valve_pos` from 55→85
+currently *raises* risk (0.965 → 0.984) because `valve_pos → pressure` (+0.02/unit) is weighted
+too heavily against `coolant_flow → supply_temp` (−6.0). The intended economics are:
+valve is the cheap effective intervention, pump is the expensive one with a vibration
+side-effect. Fix before day 2:
+
+- reduce `valve_pos → pressure` from `+0.02` to `≈ +0.004`
+- keep `pump_rpm → vibration` so the pump route stays penalised
+
+The selftest must assert: **valve intervention lowers risk; pump intervention lowers it less
+per unit of cost; the optimiser prefers valve.** That assertion is the ground truth the
+whole demo rests on.
+
+---
+
+## 14. References
+
+**Term origin and causal digital twins**
+- https://arxiv.org/abs/2203.04876 — Structural & Granger Causality for IoT Digital Twin
+- https://doi.org/10.1186/s12967-026-07895-8 — Causal digital twins for clinical decision support
+- https://arxiv.org/abs/2510.09616 — Causal Digital Twins for Cyber-Physical Security
+- https://github.com/Nokia-Bell-Labs/causal-digital-twin
+
+**Discovery**
+- https://arxiv.org/abs/2003.03685 — PCMCI+ (contemporaneous + lagged)
+- https://arxiv.org/abs/2007.01884 — LPCMCI (latent confounders) ← **the one we use**
+- https://arxiv.org/abs/2306.12896 — J-PCMCI+ (multiple datasets, latent contexts)
+- https://github.com/jakobrunge/tigramite
+- https://github.com/py-why/causal-learn
+- https://gcastle.readthedocs.io — gCastle
+
+**Estimation**
+- https://github.com/py-why/dowhy
+- https://www.pywhy.org/dowhy — documentation, identification + refutation
+
+**Intervention design**
+- https://arxiv.org/abs/1606.03203 — Causal Bandits
+- https://arxiv.org/abs/2012.07058 — Budgeted and Non-budgeted Causal Bandits
+- https://arxiv.org/abs/2209.04744 — Active Learning for Optimal Intervention Design
+- https://arxiv.org/abs/2401.07578 — Confounded Budgeted Causal Bandits
+
+**Prescriptive maintenance**
+- https://arxiv.org/abs/2512.01149 — Benchmark of Causal vs. Correlation AI for Predictive Maintenance
+- https://arxiv.org/abs/2512.00969 — Causal foundation model for OEE
+- https://arxiv.org/abs/2610.31147 — PriMa-Causa
+- https://arxiv.org/abs/2206.01562 — Prescriptive maintenance with causal ML
+
+**Root cause (cloud)**
+- https://arxiv.org/abs/2408.13729 — RCA for microservices: how far are we
+- https://arxiv.org/abs/2209.02500 — CausalRCA
+- https://arxiv.org/abs/2402.01140 — Neural Granger RCA
+
+**Benchmarks / datasets**
+- https://github.com/causalgraph/causrca — causRCA dataset
+- https://zenodo.org/records/15876410 — causRCA (Zenodo)
+- https://arxiv.org/abs/2607.27263 — DoTime synthetic benchmark generator
+
+**Metrics**
+- https://www.pywhy.org/dodiscover/dev/generated/dodiscover.metrics.structure_hamming_dist.html — SHD
+- https://fentechsolutions.github.io/CausalDiscoveryToolbox/html/metrics.html — SHD variants
