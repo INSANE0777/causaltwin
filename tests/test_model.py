@@ -80,6 +80,22 @@ def test_ensemble_widens_outside_fitted_range(stationary_rows, recovered):
         f"far [{far_lo:.4f}, {far_hi:.4f}]")
 
 
+def test_model_keeps_state_during_rollout(recovered):
+    # A fault trace is used because that is the regime the demo runs in; the
+    # self-lag is what keeps filter_clog at its observed level instead of
+    # snapping back to the training mean on step one.
+    _, rows, _ = simulate(600, fault_rate=0.0016, drift=True, excite=True)
+    m = fit(rows, recovered)
+    mean = sum(r["filter_clog"] for r in rows) / len(rows)
+    start = rows[399]                      # mid-fault, filter_clog ~0.60
+    after = rollout(m, start, {}, 60)[-1]["filter_clog"]
+
+    assert m.ar["filter_clog"] > 0.9, f"self-lag not fitted: {m.ar['filter_clog']}"
+    assert after > mean + 0.10, (
+        f"rollout lost the state: {start['filter_clog']:.3f} -> {after:.3f}, "
+        f"training mean {mean:.3f}")
+
+
 def test_model_never_imports_the_oracle():
     src = (Path(__file__).resolve().parents[1] / "core" / "model.py").read_text(
         encoding="utf-8")

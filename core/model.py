@@ -1,9 +1,11 @@
 """Learned structural model fitted on the *recovered* graph.
 
-One linear regression per variable on its discovered parents, lag-shifted by
-the discovered lag. Nothing here reads the simulator: the only causal input is
-`graph.edges`, so a wrong recovered graph produces a wrong model (which is the
-point of AC-7). The optimiser consumes this module and never the oracle.
+A VAR with the discovered sparsity pattern. Each equation contains its own
+lag-1 state term (`ar`) plus the parents discovery recovered (`parents`,
+`coef`). The self-lag is system state, not a causal edge: `parents` still
+holds only `graph.edges`, so the graph, the SHD score and the UI are unchanged.
+It exists because discovery drops the autocorrelation diagonal, and without it
+a channel with no recovered parents would jump straight to its training mean.
 
 `failure_risk` is not modelled: it is `sigmoid(risk_index)`, computed from the
 predicted index. `resid` holds residual standard deviations; `fitted` keeps the
@@ -15,9 +17,10 @@ residual by the distance measured in training-range widths. The point
 `rollout` still extrapolates linearly, so callers that need an honest
 uncertainty statement must use `ensemble`.
 
-shortcut: rollout has no self-lag terms because discovery's autocorrelation
-diagonal is not an edge; exogenous channels therefore revert to their training
-mean instead of their AR(1) path. Upgrade when AC-7 demands persistence.
+shortcut: the AR term carries state, not a trend. Fitted on the stationary
+discovery trace, filter_clog decays at its true 0.85 and the demo's fault ramp
+is lost; fit on a fault-carrying trace when the demo regime matters. Upgrade
+if AC-7 needs the ramp itself.
 """
 
 from __future__ import annotations
@@ -41,6 +44,7 @@ class StructuralModel:
     resid: dict[str, float] = field(default_factory=dict)
     fitted: dict[str, float] = field(default_factory=dict)
     range: dict[str, tuple[float, float]] = field(default_factory=dict)
+    ar: dict[str, float] = field(default_factory=dict)
 
 
 def _sigmoid(z: float) -> float:
@@ -51,7 +55,7 @@ def _sigmoid(z: float) -> float:
 
 
 def fit(rows: list[dict[str, float]], graph) -> StructuralModel:
-    """Regress each variable on the parents `graph.edges` recovered for it."""
+    """Regress each variable on its own lag-1 state plus its recovered parents."""
     if len(rows) < 3:
         raise ValueError("need at least 3 rows to fit")
     vars_in_rows = set(rows[0])
@@ -76,24 +80,23 @@ def fit(rows: list[dict[str, float]], graph) -> StructuralModel:
     coef: dict[str, dict[str, float]] = {}
     resid: dict[str, float] = {}
     fitted: dict[str, float] = {}
+    ar: dict[str, float] = {}
     for var, ps in parents.items():
-        if ps:
-            start = max(lag for _, lag in ps)
-            y = np.asarray([rows[t][var] for t in range(start, len(rows))], dtype=float)
-            x = np.column_stack([
-                [rows[t - lag][p] for t in range(start, len(rows))]
-                for p, lag in ps
-            ])
-            design = np.column_stack([np.ones(len(y)), x])
-            beta, *_ = np.linalg.lstsq(design, y, rcond=None)
-            residual = y - design @ beta
-            c = {"const": float(beta[0])}
-            c.update({f"{p}@{lag}": float(b) for (p, lag), b in zip(ps, beta[1:])})
-        else:
-            y = np.asarray([r[var] for r in rows], dtype=float)
-            mean = float(y.mean())
-            residual = y - mean
-            c = {"const": mean}
+        start = max([1] + [lag for _, lag in ps])   # the AR term needs t-1
+        if start >= len(rows):
+            raise ValueError(f"not enough rows to fit {var!r} at lag {start}")
+        y = np.asarray([rows[t][var] for t in range(start, len(rows))], dtype=float)
+        columns = [[rows[t - 1][var] for t in range(start, len(rows))]]
+        columns += [
+            [rows[t - lag][p] for t in range(start, len(rows))]
+            for p, lag in ps
+        ]
+        design = np.column_stack([np.ones(len(y))] + columns)
+        beta, *_ = np.linalg.lstsq(design, y, rcond=None)
+        residual = y - design @ beta
+        ar[var] = float(beta[1])
+        c = {"const": float(beta[0])}
+        c.update({f"{p}@{lag}": float(b) for (p, lag), b in zip(ps, beta[2:])})
         variance = float(np.mean(residual * residual))
         coef[var] = c
         fitted[var] = variance
@@ -101,7 +104,8 @@ def fit(rows: list[dict[str, float]], graph) -> StructuralModel:
 
     bounds = {v: (min(r[v] for r in rows), max(r[v] for r in rows)) for v in modeled}
     return StructuralModel(
-        parents=parents, coef=coef, resid=resid, fitted=fitted, range=bounds)
+        parents=parents, coef=coef, resid=resid, fitted=fitted, range=bounds,
+        ar=ar)
 
 
 def _order(m: StructuralModel) -> list[str]:
@@ -137,7 +141,7 @@ def _run(m: StructuralModel, last: dict[str, float], action: dict[str, float],
                 cur[var] = float(action[var])      # do(): pinned, no equation
                 continue
             c = m.coef[var]
-            z = c["const"]
+            z = c["const"] + m.ar.get(var, 0.0) * history[-1][var]
             for parent, lag in m.parents[var]:
                 if lag <= 0:
                     value = cur[parent] if parent in cur else history[-1][parent]
