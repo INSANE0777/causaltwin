@@ -278,21 +278,27 @@ submission's whole claim is that the maths is real.
 
 ## 13. Current state of the build
 
-`sim/plant.py` exists: 12 observed variables, 18 ground-truth edges, one hidden confounder
-(`maint_age`), two controllable actuators, deterministic with a seed, and a `selftest`.
+`sim/plant.py` v1 exists (v3 pending, see plan Task 1): 12 observed variables, **19**
+ground-truth edges, one hidden confounder (`maint_age`), two controllable actuators,
+deterministic with a seed.
 
-**Known calibration defect (found by the selftest, unfixed):** opening `valve_pos` from 55→85
-currently *raises* risk (0.965 → 0.984) because `valve_pos → pressure` (+0.02/unit) is weighted
-too heavily against `coolant_flow → supply_temp` (−6.0). The intended economics are:
-valve is the cheap effective intervention, pump is the expensive one with a vibration
-side-effect. Fix before day 2:
+**v1 defects found by review, all verified, all fixed in the plan:**
 
-- reduce `valve_pos → pressure` from `+0.02` to `≈ +0.004`
-- keep `pump_rpm → vibration` so the pump route stays penalised
+1. **`vibration → failure_risk` was a true edge.** The risk equation contained
+   `+1.6·(vibration − 1.29)`. That makes the intended "PCMCI+ invents a false edge" claim false,
+   because the edge is real. v3 deletes it: vibration becomes a pure symptom of `maint_age`,
+   which is the confounder the demo exists to expose.
+2. **Nominal window was contaminated.** `simulate(150, seed=1)` injects the fault from t=120,
+   so a "nominal" run reached risk 0.668. v3 adds `drift` and requires `fault_rate=0.0`.
+3. **Actuators were constant**, so no algorithm could learn the edges out of `valve_pos` or
+   `pump_rpm`. v3 adds bounded excitation (`excite=True`) for the discovery trace.
+4. **`failure_risk` was deterministic** in its parents, which degenerates conditional
+   independence testing. v3 adds observation noise.
+5. **Risk constants were hand-tuned**, which produced the 0.596 failure. v3 z-scores the risk
+   inputs against a calibrated nominal run.
 
-The selftest must assert: **valve intervention lowers risk; pump intervention lowers it less
-per unit of cost; the optimiser prefers valve.** That assertion is the ground truth the
-whole demo rests on.
+Risk ceiling is **τ = 0.30** (not 0.25 as written in §7 of this document); `k = 1` actuator,
+because with two actuators `k = 2` excludes nothing.
 
 ---
 
