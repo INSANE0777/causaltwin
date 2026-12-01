@@ -4,9 +4,9 @@
 
 A causal digital twin that finds the cheapest change which stops a machine failing — and proves it by applying it.
 
-> **Across 20 fit seeds: recommends a ₹10.0 valve change on 14, abstains on 6, and every recommendation it issues clears the 30% ceiling on the plant.** The correlation-only model spends ₹45 for an action certifiable on only 8 of 20.
->
-> *One instance: predicted 11.3% (p95 25.8%), realised 10.2%. The contrast is certified-vs-uncertified — it holds on 6 of 20 seeds, so the README reports the rate rather than the best case.*
+> **Across 20 fit seeds: recommends a ₹10.0 valve change on 14, abstains on 6.** Of 100 plant noise realisations of that action, **98 clear the 30% ceiling** — the guarantee is strong, not absolute, and the two failures are disclosed below.
+
+*One instance: predicted 11.3% (p95 25.8%), realised 10.2%. The correlation-only model's ₹45 action is certifiable on 8 of 20 seeds; the certified-vs-uncertified contrast the screenshot shows holds on 6 of 20, so the rate is reported rather than the best case.*
 
 ```bash
 uv run uvicorn app.api:app --port 8010
@@ -47,10 +47,12 @@ The search reads the fitted model and the last observed row, never the simulator
 
 - **The plant was rebuilt to be discoverable:** every edge is lagged, the risk index is linear, and the latent is white. `precision 1.00` is partly a property of that design, not of the method alone.
 - **The confounder changes the graph, not the recommendation.** `vibration ↔ risk_index` is contemporaneous (lag 0), and the structural model consumes only lagged recovered edges, so PCMCI+ and LPCMCI produce an identical model and an identical action. Exposing the latent is a discovery result that a judge can verify; it does not alter the decision. Claiming otherwise would be false.
-- **The baseline is not a straw man on outcome.** A lag-aware VAR with no graph restriction would likely do at least as well on realised risk; what it cannot do is certify in advance. The comparison that matters is certification rate and cost, not "correlation picks the wrong lever".
 - **The baseline usually wins on realised risk.** Across 20 fit seeds the correlation-only model reaches a lower realised risk on 18 of 20 — brute force works. What it cannot do is certify in advance: its action is certifiable on 8 of 20 seeds against our 14, at 4.5× the cost. The certified-vs-uncertified contrast the demo shows holds on 6 of 20 seeds, so it is reported as a rate, not a property.
+- **AC-7 fails as a point-prediction metric.** Δrisk relative error reaches 0.41 across fit seeds. Over 100 plant noise realisations the model is optimistic by 3.5 risk points (relative −23.8%), and that bias is stable (SE 0.006) — so this is model bias, not measurement noise. The system accepts an action on its p95 rather than pretending the point forecast is accurate.
 - **AC-8 is a minority case.** The specific seed the UI serves (27) was chosen because it exhibits the contrast; 30% of seeds do.
-- **AC-7 fails as a point-prediction metric:** Δrisk relative error reaches 0.41, and the model is optimistic by ≈0.05. The system accepts an action on its p95 rather than pretending the point forecast is accurate.
+- **The model is biased optimistic by 3.5 risk points.** Over 100 plant noise realisations at the recommended action: predicted 11.3%, mean realised 14.9%. The interval is *not* under-dispersed (ensemble sd 0.075 vs plant 0.060, 1.25×) and its upper tail is nearly exact (p95 25.8% vs plant 26.0%), but 97.5% of that width is bootstrap coefficient variance — the residual term alone is 5.1× too narrow, so a model with tighter coefficients would be badly under-dispersed. The bootstrap is masking a defect, not fixing it.
+- **Predictions outside the fitted range are extrapolations, and the mean does not extrapolate.** The model is fitted on valve 44.5–64.75; the recommendation at 65 sits 0.25 outside it (inflation factor 1.013). Beyond that the *interval* widens but the *mean* is clipped to the nearest fitted value, so the correlation baseline's valve-100 action is scored as if it were 64.75: our model says 11.7% where the plant gives 0.006%. That figure is an extrapolation the plant contradicts, and the screen does not yet mark it as such.
+- **A lag-aware baseline is a much stronger opponent.** An unrestricted VAR with lags 0–2 certifies **every** seed and beats this model on realised risk on 11 of 20 (ties 6, loses 3). AC-8's claim therefore belongs to the *correlation-only* baseline specifically, not to naive baselines in general. Its own certificate is imperfect too: one of its certified actions realised 0.558 against a 0.30 ceiling.
 - **Six of twenty fit seeds abstain**, because the rule cannot certify an action at 95% confidence even where acting would have been safe. The rule prefers a certified action to a cheaper or more effective one.
 - **The countdown is a model forecast, not an oracle read:** median 5:08 against a true 3:15, and 13 of 50 runs never cross within 10 minutes. The UI labels it "not an oracle read".
 - **LPCMCI is marked experimental** in tigramite's own documentation. It is used only as the latent-confounder contrast; PCMCI+ is primary.
