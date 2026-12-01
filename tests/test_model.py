@@ -1,4 +1,5 @@
 import math
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -218,3 +219,60 @@ def test_model_never_imports_the_oracle():
         encoding="utf-8")
     assert "sim.plant" not in src and "import sim" not in src
     assert "GT_EDGES" not in src
+
+
+def test_bootstrap_is_deterministic(stationary_rows, recovered):
+    a = fit(stationary_rows, recovered, n_draws=5, seed=3)
+    b = fit(stationary_rows, recovered, n_draws=5, seed=3)
+    c = fit(stationary_rows, recovered, n_draws=5, seed=4)
+
+    assert a.coef_draws == b.coef_draws
+    assert a.dropped_draws == b.dropped_draws
+    assert a.coef_draws != c.coef_draws
+    assert len(a.coef_draws["risk_index"]) == 5
+
+
+def test_ensemble_widens_with_parameter_draws(stationary_rows, recovered):
+    m = fit(stationary_rows, recovered, n_draws=10, seed=0)
+    point_only = replace(m, coef_draws={}, dropped_draws=0)
+    last = stationary_rows[-1]
+    lo, hi = m.range["valve_pos"]
+    action = {"valve_pos": (lo + hi) / 2.0}
+
+    _, with_draws = ensemble(m, last, action, 60, n=300, seed=0)
+    _, without = ensemble(point_only, last, action, 60, n=300, seed=0)
+    assert with_draws[1] - with_draws[0] > without[1] - without[0], (
+        f"parameter draws did not widen the interval: "
+        f"{with_draws} vs {without}")
+
+
+def _collinear_rows(n=40, break_at=(10, 30)):
+    """`b` aliases `a` except on a few rows, so a resample can lose rank."""
+    rng = np.random.default_rng(0)
+    rows = []
+    for i in range(n):
+        a = i / 10.0
+        b = a + (1.0 if i in break_at else 0.0)
+        y = 0.3 * a - 0.2 * b + float(rng.normal(0.0, 0.01))
+        rows.append({"a": a, "b": b, "risk_index": y})
+    return rows
+
+
+def _collinear_graph():
+    return GraphResult(edges=[("a", "risk_index", 1), ("b", "risk_index", 1)])
+
+
+def test_collinear_resamples_are_skipped_and_counted():
+    rows = _collinear_rows()
+    g = _collinear_graph()
+    m = fit(rows, g, n_draws=200, seed=0)
+
+    assert 0 < m.dropped_draws < 40, m.dropped_draws   # skipped, under 20%
+    for var, draws in m.coef_draws.items():
+        assert len(draws) == 200 - m.dropped_draws, var
+
+
+def test_too_many_collinear_resamples_raise():
+    rows = _collinear_rows(break_at=(10,))            # one break row: ~37% drop
+    with pytest.raises(ValueError, match="bootstrap dropped"):
+        fit(rows, _collinear_graph(), n_draws=50, seed=0)

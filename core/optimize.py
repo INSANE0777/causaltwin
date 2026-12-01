@@ -11,9 +11,13 @@ returned action pins both actuators (the moved one at its grid value, the other
 at its observed setting) so that a `do()` on the model and `/apply` on the
 plant describe the same intervention.
 
-`NO_ACTION_REQUIRED` means the pinned current setpoint already clears `tau`.
-`ABSTAIN` means nothing on the grid clears it; `action` is empty and
-`predicted_risk` is the best achievable, not the least-bad recommendation.
+Acceptance is robust: an action is feasible when the **95th percentile** of its
+predicted horizon risk clears `tau`, not the mean. `predicted_risk` (the mean)
+is still reported for comparison, and `confidence` is unchanged.
+
+`NO_ACTION_REQUIRED` means the pinned current setpoint already clears `tau` at
+that confidence. `ABSTAIN` means nothing on the grid does; `action` is empty
+and `predicted_risk` is the best achievable, not the least-bad recommendation.
 """
 
 from __future__ import annotations
@@ -27,6 +31,8 @@ from core.model import ensemble
 
 ACTUATORS = ("valve_pos", "pump_rpm")
 GRID = {"valve_pos": 19, "pump_rpm": 13}
+# Evaluation horizon. 60 was measured and rejected: AC-7 misses 0.25 on 2 of 5
+# held-out seeds there, so it is not adopted (docs/spike-lpcmci.md).
 HORIZON = 120
 # `risk_index` and `failure_risk` are the outcome; `maint_age` is hidden.
 _SKIP = {"risk_index", "failure_risk", "maint_age"}
@@ -36,7 +42,8 @@ _SKIP = {"risk_index", "failure_risk", "maint_age"}
 class Recommendation:
     status: str                 # "RECOMMEND" | "ABSTAIN" | "NO_ACTION_REQUIRED"
     action: dict[str, float]
-    predicted_risk: float
+    predicted_risk: float       # ensemble mean
+    predicted_risk_p95: float   # ensemble 95th percentile: the acceptance stat
     confidence: float           # from the ensemble interval width
     cost: float
     baseline: dict              # {"action", "predicted_risk", "cost"}
@@ -162,7 +169,7 @@ def _baseline(rows,
 
 def search(model, last: dict[str, float], tau: float = 0.30, k: int = 1,
            rows=None) -> Recommendation:
-    """Smallest intervention on the learned model whose risk clears `tau`.
+    """Smallest intervention on the learned model whose p95 risk clears `tau`.
 
     `rows` is the observational sample the model was fitted on. It is optional
     because `StructuralModel` does not carry it (and must not be changed to):
@@ -179,20 +186,21 @@ def search(model, last: dict[str, float], tau: float = 0.30, k: int = 1,
 
     frontier = _frontier([(cst, mean) for _, cst, mean, _ in scored])
     baseline = _baseline(rows, scored)
-    feasible = [s for s in scored if s[2] <= tau]
+    feasible = [s for s in scored if s[3][1] <= tau]
 
     if feasible:
         cand, cst, mean, interval = min(
             feasible, key=lambda s: (s[1], s[2], tuple(sorted(s[0].items()))))
         if cst == 0.0:
-            return Recommendation("NO_ACTION_REQUIRED", {}, mean,
+            return Recommendation("NO_ACTION_REQUIRED", {}, mean, interval[1],
                                   _confidence(tau, mean, interval), 0.0,
                                   baseline, frontier)
-        return Recommendation("RECOMMEND", dict(cand), mean,
+        return Recommendation("RECOMMEND", dict(cand), mean, interval[1],
                               _confidence(tau, mean, interval), cst,
                               baseline, frontier)
 
-    # Nothing clears tau. Report the best achievable level, not a pretend fix.
-    _, _, best, _ = min(
-        scored, key=lambda s: (s[2], s[1], tuple(sorted(s[0].items()))))
-    return Recommendation("ABSTAIN", {}, best, 0.0, 0.0, baseline, frontier)
+    # Nothing clears tau at 95% confidence. Report the best achievable level.
+    _, _, best, interval = min(
+        scored, key=lambda s: (s[3][1], s[2], s[1], tuple(sorted(s[0].items()))))
+    return Recommendation("ABSTAIN", {}, best, interval[1], 0.0, 0.0,
+                          baseline, frontier)

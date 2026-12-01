@@ -137,37 +137,90 @@ AC-11: on `simulate(2400, fault_rate=0.0016, drift=True, excite=True)`, the decl
 0.326 in the last (relative change 0.55), so the windowed graph reports a real strength
 change rather than a changed edge set.
 
-## AC-7 — held-out seed distribution
+## AC-7 — parameter uncertainty, robust acceptance, and the horizon
 
-Task 4's protocol, held out across five parameter seeds: the graph is recovered once by
-PCMCI+ on the stationary seed-7 trace (`simulate(3000, fault_rate=0.0, drift=False,
-excite=True)`); the parameters are fitted on a fault-excited trace
-(`simulate(600, fault_rate=0.0016, drift=True, excite=True, seed=21+i)`) and evaluated on
-seed 7 at step 300, over the 120-step horizon (t = 300 → 420). The recommendation reports
-the `ensemble` mean; AC-7 scores the `rollout` point estimate, the same estimator as
-`tests/test_model.py`. The action is the cost-aware minimum from `search(..., tau=0.30)`;
-it is a valve move, with the pump held at 2100 rpm. The recovered `risk_index` parents are
-lag-1 only, so the corrected step-1 lag handling in `rollout` leaves these predictions
-unchanged. The optimiser did move, because `ensemble` now divides the per-step residual by
-`sqrt(steps)` instead of compounding the extrapolation factor. The level column was
-re-measured from scratch; the earlier table's level values did not reproduce on its own
-commit either.
+Three changes were measured together. `fit` now bootstraps the regression rows:
+50 seeded resamples of the lag-aligned design, refitted with the same recovered
+parents. The resampled unit is the regression row (response plus its own `t-1`
+and parent-lag values), not a raw time row: resampling raw rows pairs `y_t` with
+a `t-1` value from an unrelated step and refits a near-zero `ar`, which turns
+the parameter draws into a mean-reverting model the data do not support. A
+collinear resample is skipped and counted; more than 20% dropped is a fit
+failure. None of the five fits below dropped a draw.
 
-| fit seed | valve | cost | predicted risk | realised risk | no-action pred | no-action realised | level rel. error | Δrisk pred | Δrisk realised | Δrisk rel. error |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 21 | 58.36 | 3.36 | 0.2795 | 0.3237 | 0.4067 | 0.4968 | 0.181 | 0.1266 | 0.1732 | 0.269 |
-| 22 | 58.32 | 3.32 | 0.2758 | 0.3254 | 0.4418 | 0.4968 | 0.111 | 0.1654 | 0.1714 | 0.035 |
-| 23 | 58.39 | 3.39 | 0.2980 | 0.3223 | 0.4431 | 0.4968 | 0.108 | 0.1444 | 0.1746 | 0.173 |
-| 24 | 57.33 | 2.33 | 0.2860 | 0.3741 | 0.3720 | 0.4968 | 0.251 | 0.0853 | 0.1227 | 0.305 |
-| 25 | 58.19 | 3.19 | 0.2941 | 0.3318 | 0.4322 | 0.4968 | 0.130 | 0.1375 | 0.1650 | 0.167 |
-| **min / median / max** | | | | | | | **0.108 / 0.130 / 0.251** | | | **0.035 / 0.173 / 0.305** |
+`search` now accepts an action when the **95th percentile** of its predicted
+horizon risk clears τ = 0.30, not the mean. `predicted_risk` (the mean) is still
+reported and `confidence` is unchanged. On the five fits the rule recommends a
+valve move on three seeds and abstains on two.
 
-**Gate: FAIL.** The no-action level is inside 0.25 on four seeds and 0.251 on seed 24;
-Δrisk misses the bound on seed 21 (0.269) and seed 24 (0.305). The predicted risk after
-the action clears τ = 0.30 on all five (0.276–0.298), but the realised risk clears it on
-none (0.322–0.374). The corrected ensemble is informative but under-covers: it carries the
-one-step residual at the horizon and ignores parameter and accumulated-horizon
-uncertainty, so the search stops at a smaller valve move than the realised plant
-justifies. That is the honest cost of fixing the extrapolation saturation, not a threshold
-change.
+### AC-7 protocol
 
+The graph is recovered once by PCMCI+ on the stationary seed-7 trace
+(`simulate(3000, fault_rate=0.0, drift=False, excite=True)`). Parameters are
+fitted on `simulate(600, fault_rate=0.0016, drift=True, excite=True,
+seed=21+i)`. Evaluation starts at seed 7, step 300. The intervention is held
+fixed across horizons at the H=60 cost-aware minimum, the only horizon where all
+five seeds act; applying the same intervention at both horizons makes the
+horizon the only changed variable. That action is reproduced by setting
+`core.optimize.HORIZON = 60` for the search; the committed constant remains 120.
+Δrisk is the `failure_risk` drop from no-action to the intervention; the
+relative error is |Δpred − Δreal| / Δreal. The plant is applied at t=300
+(`action_at=300`), as in the earlier table.
+
+### AC-7 results
+
+| fit seed | valve | Δpred 60 | Δreal 60 | rel 60 | Δpred 120 | Δreal 120 | rel 120 |
+|---|---|---|---|---|---|---|---|
+| 21 | 57.52 | 0.0701 | 0.0790 | 0.114 | 0.0898 | 0.1327 | 0.323 |
+| 22 | 57.57 | 0.1049 | 0.0802 | 0.309 | 0.1323 | 0.1348 | 0.019 |
+| 23 | 58.39 | 0.1131 | 0.1000 | 0.131 | 0.1444 | 0.1746 | 0.173 |
+| 24 | 56.46 | 0.0367 | 0.0492 | 0.254 | 0.0462 | 0.0783 | 0.410 |
+| 25 | 58.19 | 0.1078 | 0.0954 | 0.130 | 0.1375 | 0.1650 | 0.167 |
+| **min / median / max** | | | | **0.114 / 0.131 / 0.309** | | | **0.019 / 0.173 / 0.410** |
+
+**Neither horizon clears 0.25 on all five.** At 60, seeds 22 (0.309) and 24
+(0.254) miss; at 120, seeds 21 (0.323) and 24 (0.410) miss. **60 is not
+adopted**: the gate is the five-seed bound, and it fails there. The deployed
+horizon stays 120.
+
+### Recommendation with p95 acceptance (H=120)
+
+| fit seed | status | action | cost | predicted mean | p95 | realised | realised ≤ τ | Δrel @120 |
+|---|---|---|---|---|---|---|---|---|
+| 21 | ABSTAIN | — | 0 | 0.1481 | 0.3142 | 0.4968 | no | — |
+| 22 | ABSTAIN | — | 0 | 0.1582 | 0.3353 | 0.4968 | no | — |
+| 23 | RECOMMEND | valve 62.77 | 7.77 | 0.1574 | 0.2786 | 0.1560 | yes | 0.116 |
+| 24 | RECOMMEND | valve 60.77 | 5.77 | 0.1649 | 0.2818 | 0.2213 | yes | 0.235 |
+| 25 | RECOMMEND | valve 62.93 | 7.93 | 0.1465 | 0.2815 | 0.1514 | yes | 0.125 |
+
+*ABSTAIN keeps its old semantics: `action` is empty and the mean/p95 columns are
+the best achievable on the grid, not a recommendation. The realised column for
+an abstention is the no-action plant outcome.*
+
+| realised risk after the action, 5 seeds | 0.1514 / 0.2213 / 0.4968 (min / median / max) |
+|---|---|
+| seeds with realised risk ≤ τ | **3 / 5** |
+| seeds with p95 ≤ τ | **3 / 5** |
+
+The two rows agree on all five seeds: the rule recommends on exactly the seeds
+where the plant stays under τ, and abstains on the two where it does not. No
+recommendation now misses the ceiling.
+
+The abstentions are conservative, not free. On seeds 21 and 22 the
+best-achievable action (valve 62.52 / 62.08, cost 7.52 / 7.08) would have
+realised 0.163 / 0.177, i.e. it would have cleared τ, but its p95 was 0.314 /
+0.335, so the rule refused to certify it. Parameter uncertainty in the
+ill-conditioned `risk_index` equation (its intercept and slopes are strongly
+anti-correlated) is what pushes p95 over the ceiling. The rule prefers a
+certified action to a cheaper or more effective one; where it cannot certify,
+it says so.
+
+### Gate
+
+AC-7 remains **FAIL** as a five-seed point-prediction metric: the fixed
+intervention misses the 0.25 bound on two seeds at each horizon. The failure is
+no longer the optimistic one. At H=120 the point prediction is still low for the
+fixed (weaker) intervention, but the acceptance rule requires the p95 and the
+resulting recommendations clear τ in reality on all three seeds where they are
+made; the other two are abstentions, not unsafe recommendations. The horizon
+decision is **120**; 60 was measured and rejected above.
