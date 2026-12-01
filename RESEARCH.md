@@ -278,9 +278,9 @@ submission's whole claim is that the maths is real.
 
 ## 13. Current state of the build
 
-`sim/plant.py` v1 exists (v3 pending, see plan Task 1): 12 observed variables, **19**
-ground-truth edges, one hidden confounder (`maint_age`), two controllable actuators,
-deterministic with a seed.
+`sim/plant.py` v3 exists: 12 observed variables, **18** ground-truth edges (19 before
+`vibration → failure_risk` was deleted), one hidden confounder (`maint_age`), two controllable
+actuators, deterministic with a seed. Calibration lives in `calib.json`.
 
 **v1 defects found by review, all verified, all fixed in the plan:**
 

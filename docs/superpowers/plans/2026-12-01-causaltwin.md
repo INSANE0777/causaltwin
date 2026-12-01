@@ -4,7 +4,7 @@
 
 **Goal:** Recover a plant's causal graph from sensor data, learn a predictive model from that graph, recommend the cheapest intervention that clears the risk ceiling, and verify the prediction against the plant.
 
-**Architecture:** A deterministic simulator owns the ground truth (19 edges, one latent confounder). LPCMCI recovers a PAG; PCMCI+ runs as the causal-sufficiency baseline. A structural model is fitted on the *recovered* parents and rolled forward under `do()`. The optimiser searches that learned model — never the simulator. The simulator is used only in `/apply`, as the oracle.
+**Architecture:** A deterministic simulator owns the ground truth (18 edges, one latent confounder). LPCMCI recovers a PAG; PCMCI+ runs as the causal-sufficiency baseline. A structural model is fitted on the *recovered* parents and rolled forward under `do()`. The optimiser searches that learned model — never the simulator. The simulator is used only in `/apply`, as the oracle.
 
 **Tech Stack:** Python 3.12 under `uv`, numpy, pandas, scipy, tigramite, dowhy, FastAPI, pytest, vanilla HTML/JS.
 
@@ -54,8 +54,11 @@ Uncovered inputs the spec implies; each line's test is added to the owning task.
 | `failure_risk` is a deterministic function of its parents | no noise term | add `N(0, 0.01)` observation noise, clamp to [0,1] |
 | Risk constants hand-tuned | v1 produced 0.596 nominal | z-scored risk; `calibrate()` supplies mean/std |
 
-Also add: `ambient_temp` updates every 5th step (a 0.2 Hz channel), and an `events` list emitting
-`{"t": int, "type": "valve_adjusted" | "filter_changed"}`.
+Also add: `ambient_temp` updates every 5th step (a 0.2 Hz channel), and an `events` list of
+`{"t": int, "type": str}` with three types — `valve_adjusted`, `pump_adjusted` (on a real
+setpoint change) and `filter_changed` (emitted when the clog fault begins or the filter is
+replaced). A default `simulate(600)` run must return at least one event; an event channel that
+is always empty is not a channel.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -297,7 +300,7 @@ def test_zero_cost():                             # AC-10, Review Focus 2
 - [ ] **Step 2:** `docs/DEMO.md`: 90 s storyboard + 60 s live script, using the real numbers.
 - [ ] **Step 3:** "What this does not do" — five bullets, including the LPCMCI experimental status
       if the spike says so.
-- [ ] **Step 4:** Fix `RESEARCH.md` §13: 18 → 19 edges; τ = 0.25 → 0.30; note the vibration change.
+- [ ] **Step 4:** Fix `RESEARCH.md` §13: 19 → 18 edges; τ = 0.25 → 0.30; note the vibration change.
 - [ ] **Step 5: Commit** — `docs: submission assets and demo script`
 
 ---

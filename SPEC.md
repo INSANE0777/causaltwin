@@ -23,7 +23,7 @@ the recommendation against the real plant.
 
 ### 1.2 Three independent proofs
 
-1. **Recovery** — the simulator declares its true graph (19 edges). Discovery sees data only;
+1. **Recovery** — the simulator declares its true graph (18 edges). Discovery sees data only;
    the graph is scored against truth (SHD / precision / recall).
 2. **Prediction** — a model fitted on the *recovered* graph forecasts the effect of an
    intervention. Its error is measured, and it can be wrong.
@@ -71,7 +71,7 @@ observed row and a fitted model.
 
 | ID | Criterion | Test |
 |---|---|---|
-| AC-1 | Nominal operation is safe | `simulate(150, seed=1, fault_rate=0.0)` → `max(risk) < 0.15` |
+| AC-1 | Nominal operation is safe | `simulate(150, seed=1, fault_rate=0.0)` → `max(risk) < 0.15` — note this is statistical, not absolute: across 100 seeds the p90 is 0.127 and ~5% exceed 0.15 |
 | AC-2 | The clog fault reaches failure | `simulate(600)` → `risk[-1] ≥ 0.85`, `failure_step` set |
 | AC-3 | Valve is the effective control | valve→100 at t=300 → risk drops ≥ 0.30 |
 | AC-4 | Pump is dominated | pump→2400 improves ≥ 0.15 less than valve **and** costs ≥ 5× more |
