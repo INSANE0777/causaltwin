@@ -185,6 +185,60 @@ def test_recommend_uses_fitted_rows(client):
     assert baseline["certified"] is False
 
 
+def test_recommendation_reports_support(client):
+    rec = client.post("/recommend", json={}).json()
+
+    assert set(rec["support"]) == {"valve_pos", "pump_rpm"}
+    for name in ("valve_pos", "pump_rpm"):
+        lo, hi = CACHE.model.range[name]
+        assert rec["support"][name] == pytest.approx([lo, hi], abs=1e-4)
+        assert rec["support"][name][0] < rec["support"][name][1]
+
+    # Valve 65 sits just past the fitted edge: flagged in the payload, but
+    # under the UI's 1.05 tolerance, so the hero renders it as a normal number.
+    assert rec["within_support"] is False
+    assert 1.0 < rec["extrapolation_factor"] < 1.05
+
+    # The baseline carries its own annotation over the same fitted ranges.
+    assert rec["baseline"]["support"] == rec["support"]
+    assert set(rec["baseline"]) >= {
+        "support", "within_support", "extrapolation_factor"}
+
+
+def test_extrapolated_action_is_flagged(client):
+    rec = client.post("/recommend", json={}).json()
+    baseline = rec["baseline"]
+
+    # The correlation-only action brute-forces the valve to 100, far outside
+    # the fitted band: the mean is clipped there, so the factor must say so.
+    assert baseline["action"]["valve_pos"] == pytest.approx(100.0)
+    assert baseline["within_support"] is False
+    assert baseline["extrapolation_factor"] > 2
+
+    applied = client.post("/apply", json={"action": rec["action"]}).json()
+    assert applied["baseline_within_support"] is False
+    assert applied["baseline_extrapolation_factor"] > 2
+    assert applied["baseline_extrapolation_factor"] == pytest.approx(
+        baseline["extrapolation_factor"], abs=1e-6)
+    assert applied["baseline_support"] == baseline["support"]
+
+    # The applied recommendation is the same barely-outside action.
+    assert applied["within_support"] is False
+    assert applied["extrapolation_factor"] < 1.05
+
+
+def test_action_inside_fitted_range_is_not_flagged(client):
+    inside = {"valve_pos": 55.0, "pump_rpm": 2100.0}
+    applied = client.post("/apply", json={"action": inside}).json()
+
+    assert applied["within_support"] is True
+    assert applied["extrapolation_factor"] == 1.0
+    lo, hi = applied["support"]["valve_pos"]
+    assert lo <= inside["valve_pos"] <= hi
+    # Each action is judged on its own: the baseline is still outside.
+    assert applied["baseline_within_support"] is False
+
+
 def test_optimiser_sees_observed_channels_only(monkeypatch):
     """The latent confounder must never reach the optimiser's input row."""
     import app.api as api

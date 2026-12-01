@@ -42,7 +42,7 @@ from pydantic import BaseModel, ConfigDict
 
 from core.cost_model import cost
 from core.discover import GraphResult, run, score, windowed
-from core.model import _run, ensemble, fit, rollout
+from core.model import _run, _support, ensemble, fit, rollout
 from core.optimize import (
     ACTUATORS, DELTA, ENVELOPE, HORIZON, Recommendation, _grid as _search_grid,
     search)
@@ -294,8 +294,28 @@ def _search_recommendation(model, last: dict[str, float],
     return search(model, last, tau=TAU, rows=fit_rows)
 
 
+def _support_json(action: dict[str, float]) -> dict:
+    """Fitted-range annotation for an action `ensemble` scores.
+
+    `ensemble` clips the mean to the fitted edge and only widens the interval,
+    so this states where that edge is and how far the action sits beyond it.
+    """
+    factor, _ = _support(CACHE.model, action)
+    ranges = {name: CACHE.model.range[name] for name in ACTUATORS}
+    within = all(float(lo) <= float(action[name]) <= float(hi)
+                 for name, (lo, hi) in ranges.items() if name in action)
+    return {
+        "support": {name: [round(float(lo), 4), round(float(hi), 4)]
+                    for name, (lo, hi) in ranges.items()},
+        "within_support": bool(within),
+        "extrapolation_factor": round(float(factor), 6),
+    }
+
+
 def _rec_json(rec: Recommendation) -> dict:
     baseline_p95 = CACHE.baseline_p95
+    support = _support_json(rec.action)
+    baseline_support = _support_json(rec.baseline["action"])
     return {
         "status": rec.status,
         "action": {k: round(float(v), 6) for k, v in rec.action.items()},
@@ -305,6 +325,9 @@ def _rec_json(rec: Recommendation) -> dict:
         "confidence": round(float(rec.confidence), 6),
         "cost": round(float(rec.cost), 6),
         "candidates": CACHE.candidates,
+        "support": support["support"],
+        "within_support": support["within_support"],
+        "extrapolation_factor": support["extrapolation_factor"],
         "baseline": {
             "action": {k: round(float(v), 6)
                        for k, v in rec.baseline["action"].items()},
@@ -314,6 +337,9 @@ def _rec_json(rec: Recommendation) -> dict:
             "certified": (bool(baseline_p95 <= TAU)
                           if baseline_p95 is not None else None),
             "cost": round(float(rec.baseline["cost"]), 6),
+            "support": baseline_support["support"],
+            "within_support": baseline_support["within_support"],
+            "extrapolation_factor": baseline_support["extrapolation_factor"],
         },
         "frontier": [[round(float(c), 6), round(float(r), 6)]
                      for c, r in rec.frontier],
@@ -465,6 +491,7 @@ def apply_endpoint(body: ApplyBody | None = None) -> dict:
     baseline_p95 = CACHE.baseline_p95
     baseline_certified = (bool(baseline_p95 <= TAU)
                           if baseline_p95 is not None else None)
+    baseline_support = _support_json(baseline_action)
 
     # Honesty guard: nothing was certified, so no intervention is applied.
     if rec.status != "RECOMMEND":
@@ -480,6 +507,10 @@ def apply_endpoint(body: ApplyBody | None = None) -> dict:
                                             if baseline_p95 is not None else None),
             "baseline_certified": baseline_certified,
             "baseline_realised_risk": None,
+            "baseline_support": baseline_support["support"],
+            "baseline_within_support": baseline_support["within_support"],
+            "baseline_extrapolation_factor":
+                baseline_support["extrapolation_factor"],
             "cost": 0.0,
             "baseline_cost": baseline_cost,
             "cost_ratio": None,
@@ -519,6 +550,7 @@ def apply_endpoint(body: ApplyBody | None = None) -> dict:
     baseline_realised = realised(baseline_action)
     causal_cost = cost(action, CACHE.last)
     baseline_cost = cost(baseline_action, CACHE.last)
+    support = _support_json(action)
     return {
         "action": {k: round(float(v), 6) for k, v in action.items()},
         "baseline_action": {k: round(float(v), 6)
@@ -527,12 +559,19 @@ def apply_endpoint(body: ApplyBody | None = None) -> dict:
         "predicted_risk_p95": round(float(p95), 6),
         "certified": bool(p95 <= TAU),
         "realised_risk": round(causal_realised, 6),
+        "support": support["support"],
+        "within_support": support["within_support"],
+        "extrapolation_factor": support["extrapolation_factor"],
         "baseline_predicted_risk": (round(float(baseline_pred), 6)
                                     if baseline_pred is not None else None),
         "baseline_predicted_risk_p95": (round(float(baseline_p95), 6)
                                         if baseline_p95 is not None else None),
         "baseline_certified": baseline_certified,
         "baseline_realised_risk": round(baseline_realised, 6),
+        "baseline_support": baseline_support["support"],
+        "baseline_within_support": baseline_support["within_support"],
+        "baseline_extrapolation_factor":
+            baseline_support["extrapolation_factor"],
         "cost": round(float(causal_cost), 6),
         "baseline_cost": round(float(baseline_cost), 6),
         "cost_ratio": (round(baseline_cost / causal_cost, 6)

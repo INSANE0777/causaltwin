@@ -103,7 +103,7 @@
   .scores b{color:var(--ink);font-weight:500}
   .scores .bad{color:var(--red)}
 
-  .graph-panel{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto auto;
+  .graph-panel{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto auto auto;
     gap:2px;padding:8px 12px 6px;background:
       linear-gradient(180deg,#161a19 0%,#121615 100%)}
   .gforecast{font-family:var(--mono);font-size:9px;line-height:1.3;color:var(--dim);
@@ -132,6 +132,11 @@
   .spv{font-size:8px;color:var(--dim);font-variant-numeric:tabular-nums}
   .axis{font-size:7.5px;color:var(--dim);letter-spacing:.04em;border-left:1px solid var(--line2);
     padding-left:8px}
+  .glegen{font-family:var(--mono);font-size:8.5px;color:var(--dim);white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis;padding-top:1px}
+  .extrap{opacity:.6}
+  .extrap-mark{font-size:.72em;line-height:0;vertical-align:.52em;margin-left:1px;
+    color:var(--muted)}
   .nodeglow{animation:nodeglow .3s ease-out forwards;pointer-events:none}
   @keyframes nodeglow{from{opacity:.95}to{opacity:0}}
 
@@ -247,7 +252,7 @@
   #aagain{background:none;border:0;padding:0;font:inherit;color:var(--muted);
     text-decoration:underline;cursor:pointer}
   #aagain:disabled{color:var(--dim);text-decoration:none;cursor:default}
-  .applyresult{display:grid;grid-template-columns:minmax(0,1.15fr) 12px minmax(0,1.05fr) minmax(0,.8fr);
+  .applyresult{display:grid;grid-template-columns:minmax(0,1fr) 12px minmax(0,1.5fr) minmax(0,1.2fr);
     gap:5px 8px;align-items:end;min-width:0}
   .applyresult[hidden]{display:none}
   .applymeta{grid-column:1/-1;font-family:var(--mono);font-size:7.5px;color:var(--dim);
@@ -372,6 +377,7 @@
         <span class="axis">edge strength over time</span>
       </div>
     </div>
+    <div class="glegen">† extrapolated beyond the fitted range — the interval widens, the mean does not</div>
   </section>
 
   <div class="lower">
@@ -456,8 +462,8 @@
           <div class="arcol">
             <span>baseline · <b id="abact">—</b></span>
             <b id="abreal">—</b>
-            <small><span id="abcost">—</span> · pred <span id="abpred">—</span></small>
-            <small id="abcert">—</small>
+            <small>pred <span id="abpred">—</span> · p95 <span id="abp95">—</span></small>
+            <small><span id="abcost">—</span> · <span id="abcert">—</span></small>
           </div>
           <div class="arcol">
             <span>cost ratio</span>
@@ -511,6 +517,15 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const titleCase = (s) => s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ");
   const heroNum = (x) => `${(x*100).toFixed(1)}<span class="pct">%</span>`;
+  // A mean beyond the fitted range is an extrapolation the plant can falsify;
+  // small excursions (today's valve 65) are tolerated and render as normal.
+  const SUPPORT_TOL = 1.05;
+  const extrapolated = (obj) => !!obj && obj.within_support === false &&
+    Number(obj.extrapolation_factor) > SUPPORT_TOL;
+  const riskHTML = (x, obj) => extrapolated(obj)
+    ? `<span class="extrap">${pct(x)}</span><sup class="extrap-mark" ` +
+      `title="extrapolated beyond the fitted range">†</sup>`
+    : pct(x);
 
   function heroAction(action, base) {
     if (!action || !Object.keys(action).length) return "no action";
@@ -1025,10 +1040,10 @@
     }
     $("#recaction").innerHTML = line;
 
-    $("#recmean").textContent = pct(rec.predicted_risk);
+    $("#recmean").innerHTML = riskHTML(rec.predicted_risk, rec);
     const p95 = $("#recp95");
     const clears = rec.predicted_risk_p95 <= rec.tau;
-    p95.textContent = pct(rec.predicted_risk_p95) + (clears ? " ✓" : "");
+    p95.innerHTML = riskHTML(rec.predicted_risk_p95, rec) + (clears ? " ✓" : "");
     p95.className = clears ? "ok" : "";
     $("#recconf").textContent = pct(rec.confidence);
     $("#reccost").textContent = money(rec.cost);
@@ -1039,10 +1054,11 @@
     $("#baction").textContent = bAction
       ? (bParts.moved || "No actuator change.")
       : (b.action ? "No alternative action." : "Unavailable without the fit rows.");
-    $("#brisk").textContent = b.predicted_risk != null ? pct(b.predicted_risk) : "—";
+    $("#brisk").innerHTML = b.predicted_risk != null
+      ? riskHTML(b.predicted_risk, b) : "—";
     $("#brisk").className = b.predicted_risk > rec.tau ? "bad" : "";
     const bp95 = b.predicted_risk_p95;
-    $("#bp95").textContent = bp95 != null ? pct(bp95) : "—";
+    $("#bp95").innerHTML = bp95 != null ? riskHTML(bp95, b) : "—";
     $("#bp95").className = bp95 != null && bp95 > rec.tau ? "bad" : "";
     const bCert = b.certified != null ? b.certified
                 : (bp95 != null ? bp95 <= rec.tau : null);
@@ -1264,18 +1280,25 @@
                             res.baseline_realised_risk > res.tau) ? "bad" : "";
       $("#acost").textContent = money(res.cost);
       $("#abcost").textContent = money(res.baseline_cost);
-      $("#apred").textContent = res.predicted_risk != null ? pct(res.predicted_risk) : "—";
-      $("#abpred").textContent = res.baseline_predicted_risk != null
-        ? pct(res.baseline_predicted_risk) : "—";
+      $("#apred").innerHTML = res.predicted_risk != null
+        ? riskHTML(res.predicted_risk, res) : "—";
+      const bSup = {within_support: res.baseline_within_support,
+                    extrapolation_factor: res.baseline_extrapolation_factor};
+      $("#abpred").innerHTML = res.baseline_predicted_risk != null
+        ? riskHTML(res.baseline_predicted_risk, bSup) : "—";
+      $("#abp95").innerHTML = res.baseline_predicted_risk_p95 != null
+        ? riskHTML(res.baseline_predicted_risk_p95, bSup) : "—";
       const acert = $("#acert");
-      acert.textContent = res.predicted_risk_p95 != null
-        ? `p95 ${pct(res.predicted_risk_p95)} · ${res.certified ? "certified" : "uncertified"}`
+      acert.innerHTML = res.predicted_risk_p95 != null
+        ? `p95 ${riskHTML(res.predicted_risk_p95, res)} · ` +
+          `${res.certified ? "CERTIFIED" : "UNCERTIFIED"}` +
+          `${extrapolated(res) ? " · extrapolated" : ""}`
         : "—";
       acert.className = res.certified ? "ok" : "warn";
       const abcert = $("#abcert");
-      abcert.textContent = res.baseline_predicted_risk_p95 != null
-        ? `p95 ${pct(res.baseline_predicted_risk_p95)} · ` +
-          `${res.baseline_certified ? "certified" : "uncertified"}`
+      abcert.textContent = res.baseline_certified != null
+        ? `${res.baseline_certified ? "CERTIFIED" : "UNCERTIFIED"}` +
+          `${extrapolated(bSup) ? " · extrapolated" : ""}`
         : "—";
       abcert.className = res.baseline_certified ? "ok" : "warn";
       $("#aratio").textContent = res.cost_ratio != null
