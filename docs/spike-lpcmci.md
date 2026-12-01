@@ -322,3 +322,122 @@ the app serves is precision 1.000, skeleton-inclusive recall 1.000, `shd_directe
 `shd_all` 3 at T=3000, against 1.000 / 1.000 / 0 / 2 at T=4000 in the v4 table: the
 shorter trace adds one indeterminate link, which `shd_all` charges and the AC-5 bars do
 not.
+
+## Interval calibration and a lag-aware baseline
+
+Two reviewer measurements, run on the deployed fixture. Scripts:
+`scripts/check_calibration.py` and `scripts/baseline_lag_aware.py`. Neither
+changes `core/`, `sim/`, `app/` or the tests; both use the committed model and
+plant.
+
+### Is the 120-step ensemble interval calibrated?
+
+Model fitted on seed 27's fault trace, state at t=300 of seed 7,
+`do(valve=65)` with the pump held at its observed setting. The ensemble is
+n=200; the oracle is 200 reruns of the same plant state with only the future
+noise RNG reseeded.
+
+| quantity, valve 65 | ensemble | oracle (plant) | ratio |
+|---|---|---|---|
+| mean final risk | 0.1133 | 0.1510 | |
+| sd | 0.0750 | 0.0601 | 1.25 |
+| 5-95 interval | 0.0429-0.2578 | 0.0733-0.2603 | width 1.15 |
+
+The interval is **not under-dispersed at valve 65**: it is 25% wider in sd and
+15% wider in 5-95 width than the plant. Its centre is 3.8 risk points too low,
+but the upper tail coincides with the plant's (p95 0.258 against 0.260). The
+residual-only component is small (sd 0.0117, 5.1x narrower than the plant's
+0.0601); 97.5% of the ensemble variance is bootstrap coefficient variance. The
+reviewer's mechanism is right - the residual is scaled to about 9% of its
+one-step value, and the interval is almost entirely parameter uncertainty - but
+the total width is adequate.
+
+At `do(valve=100)` the interval is not a forecast of valve 100 at all.
+`ensemble` clips the action to the fitted edge (64.75) and inflates the residual
+by 2.84, giving mean 0.1165 and 5-95 0.0352-0.3030; the plant at 100 realises
+0.000094 (5-95 0.00004-0.00018). The sd ratio is 1834 and the width ratio 1947,
+but that is an 11.6-point mean error, not dispersion: the model's mean never
+extrapolates, so the interval answers a different question. The reviewer's
+"gap widens" is true, and the cause is clipping, not a narrower interval.
+
+### Is AC-7 model bias or measurement?
+
+Over the first 100 oracle noise seeds at valve 65, paired with no-action:
+
+| quantity | mean | sd | 5-95 | runs > tau |
+|---|---|---|---|---|
+| valve 65 | 0.1486 | 0.0585 | 0.0733-0.2534 | 2/100 |
+| no action | 0.5817 | 0.1061 | 0.4092-0.7477 | 100/100 |
+| drop (no action - valve) | 0.4331 | 0.0519 | | |
+
+Predicted means are 0.1133 (valve 65) and 0.4605 (no action); the drop is
+predicted 0.3472 against 0.4331. Bias is -0.0353 absolute (-23.8%) on
+valve 65, -0.1212 (-20.8%) on no action, and -0.0858 (-19.8%) on the drop. The
+bias is stable (standard error 0.0058) and is 0.60 oracle sd; the 0.1024 clone
+AC-7 uses is 0.79 sd below the mean.
+
+**Measurement-dominated, with a real model bias underneath.** The run-to-run sd
+(0.0585) is 1.7x the bias, so the fixed 0.1024 is one noise path and AC-7's
+spread across fit seeds measures the fit, not the plant. The mean is still
+stably optimistic by 3.5 risk points. On the drop, the single seed-7 path's
+relative error is 12.0%, under the 0.25 bound; the mean-bias error is 19.8%,
+also under it. AC-7's documented 0.41 failures are on other fit seeds and
+actions, not this valve-65 fixture.
+
+### Lag-aware baseline
+
+`scripts/baseline_lag_aware.py` builds the baseline in the script: every one of
+the 12 observed channels is regressed on all other channels at lag 0 and all
+channels at lags 1-2 (own lag 0 excluded, or the equation fits itself); `do()`
+pins both actuators and solves the contemporaneous block each step. It uses the
+same 31-point grid, cost model, `p95 <= tau` rule, fit seeds 1-20, and seed-7
+clone as `measure_ac8.py`. It uses point coefficients plus correlated residual
+innovations, without coefficient bootstrap, so its p95 is narrower than a
+bootstrap would make it and its certification count is an upper bound for the
+lag-aware baseline. Realised risk is the same clone /apply runs, so an
+abstention realises the no-action outcome (0.4968).
+
+| seed | lag action | cost | p95 | certified | realised | causal realised |
+|---|---|---|---|---|---|---|
+| 1 | valve 65 | 10 | 0.0395 | yes | 0.1024 | 0.4968 |
+| 2 | valve 70 | 15 | 0.1091 | yes | 0.0373 | 0.4968 |
+| 3 | valve 65 | 10 | 0.2666 | yes | 0.1024 | 0.1024 |
+| 4 | valve 75 | 20 | 0.1742 | yes | 0.0130 | 0.1024 |
+| 5 | valve 70 | 15 | 0.1201 | yes | 0.0373 | 0.1024 |
+| 6 | valve 60 | 5 | 0.2469 | yes | 0.2513 | 0.1024 |
+| 7 | pump 2350 | 1500 | 0.2949 | yes | 0.5579 | 0.4968 |
+| 8 | valve 65 | 10 | 0.2558 | yes | 0.1024 | 0.1024 |
+| 9 | valve 70 | 15 | 0.1631 | yes | 0.0373 | 0.1024 |
+| 10 | valve 65 | 10 | 0.0767 | yes | 0.1024 | 0.1024 |
+| 11 | valve 85 | 30 | 0.2075 | yes | 0.0015 | 0.1024 |
+| 12 | valve 65 | 10 | 0.0430 | yes | 0.1024 | 0.1024 |
+| 13 | valve 70 | 15 | 0.2297 | yes | 0.0373 | 0.4968 |
+| 14 | valve 65 | 10 | 0.0821 | yes | 0.1024 | 0.1024 |
+| 15 | valve 65 | 10 | 0.2401 | yes | 0.1024 | 0.1024 |
+| 16 | valve 70 | 15 | 0.2403 | yes | 0.0373 | 0.1024 |
+| 17 | valve 60 | 5 | 0.1854 | yes | 0.2513 | 0.4968 |
+| 18 | valve 75 | 20 | 0.1980 | yes | 0.0130 | 0.1024 |
+| 19 | valve 60 | 5 | 0.2624 | yes | 0.2513 | 0.1024 |
+| 20 | valve 65 | 10 | 0.0503 | yes | 0.1024 | 0.4968 |
+
+- lag-aware certified: **20/20** (20 RECOMMEND, 0 no-action, 0 abstain)
+- causal certified: **14/20**
+- lag-aware median cost: **10.00** (recommendations only: 10.00; range 5-1500)
+- lag-aware beats causal on realised risk: **11/20** - seeds 1, 2, 4, 5, 9, 11, 13, 16, 17, 18, 20
+- causal beats lag-aware: **3/20** - seeds 6, 7, 19
+- ties: **6/20** - seeds 3, 8, 10, 12, 14, 15
+- median realised difference (lag - causal): **-0.0651**; mean -0.1035
+- certified but realised > tau: lag **1/20** (seed 7, pump 2350, 0.5579); causal 0/14
+- lag VAR spectral radius: 0.99906-1.00040
+
+**The lag-aware baseline certifies every seed and beats the causal model on
+realised risk on 11 of 20, with a -0.065 median difference; it loses on 3 and
+ties on 6.** The six seeds where the causal model abstains are all certified by
+the lag-aware baseline, and five of those realisations clear tau (seed 7 is the
+failure). On the 14 seeds where both act, the lag-aware baseline is not
+uniformly better: on 6 and 19 it buys cheaper valve moves and realises 0.2513
+against 0.1024. On seed 7, where the causal model abstains, it chases the pump
+and realises 0.5579 against the 0.4968 hold. Its certificate is not free, but
+the AC-8 claim that the naive baseline cannot certify does not survive a
+lag-aware baseline, and neither does a claim that it necessarily loses on
+realised risk.
