@@ -10,11 +10,17 @@ answer key is at fault - not the recovering method.
 import numpy as np
 
 from sim.plant import GT_EDGES, HIDDEN, OBSERVED, simulate
+from core.discover import TAU_MAX
 
 FLOOR = 0.10
 T = 4000
 # highest lag used as a condition or as an edge; keeps every series full length
-LAGS = 2
+LAGS = TAU_MAX
+
+
+def test_tau_max_covers_every_lag():
+    from core.discover import TAU_MAX
+    assert max(lag for _, _, lag, _ in GT_EDGES) <= TAU_MAX
 
 
 def _parents() -> dict[str, list[tuple[str, int]]]:
