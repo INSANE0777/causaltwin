@@ -224,3 +224,101 @@ fixed (weaker) intervention, but the acceptance rule requires the p95 and the
 resulting recommendations clear τ in reality on all three seeds where they are
 made; the other two are abstentions, not unsafe recommendations. The horizon
 decision is **120**; 60 was measured and rejected above.
+
+## AC-8 — how often the contrast holds
+
+AC-8's fixture claim was cited from seed 27, which was selected because it shows the
+contrast. `scripts/measure_ac8.py` repeats the configuration `app/api.py` runs — graph
+recovered once by PCMCI+ on the stationary seed-7 trace
+(`simulate(3000, fault_rate=0.0, drift=False, excite=True)`), parameters fitted on
+`simulate(600, fault_rate=0.0016, drift=True, excite=True, seed=S)`, decision at t=300
+of the seed-7 fault trace — for fit seeds 1–20. Acceptance is `p95 <= tau = 0.30` on
+both sides, because that is the statistic the optimiser certifies on. Realised risk is
+a clone of the seed-7 plant stepped 120 steps with the same clog injection, as
+`/apply` does. An abstention realises the no-action outcome, so its `realised` column
+is what holding the loop produces, not the outcome of an action.
+
+Command: `uv run python scripts/measure_ac8.py --seeds 20 --workers 6` (≈ 2 min).
+
+| seed | status | action | cost | p95 | certified | baseline action | baseline cost | baseline p95 | baseline certified | realised | baseline realised | contrast |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | ABSTAIN | - | 0.00 | 0.3807 | no | valve_pos=100.00 | 45.00 | 0.4287 | no | 0.4968 | 0.0001 | no |
+| 2 | ABSTAIN | - | 0.00 | 0.3314 | no | valve_pos=100.00 | 45.00 | 0.4049 | no | 0.4968 | 0.0001 | no |
+| 3 | RECOMMEND | valve_pos=65.00 | 10.00 | 0.1819 | yes | valve_pos=100.00 | 45.00 | 0.2015 | yes | 0.1024 | 0.0001 | no |
+| 4 | RECOMMEND | valve_pos=65.00 | 10.00 | 0.2575 | yes | valve_pos=100.00 | 45.00 | 0.3243 | no | 0.1024 | 0.0001 | yes |
+| 5 | RECOMMEND | valve_pos=65.00 | 10.00 | 0.2301 | yes | pump_rpm=2400.00 | 1800.00 | 0.6646 | no | 0.1024 | 0.5699 | yes |
+| 6 | RECOMMEND | valve_pos=65.00 | 10.00 | 0.2493 | yes | valve_pos=100.00 | 45.00 | 0.3262 | no | 0.1024 | 0.0001 | yes |
+| 7 | ABSTAIN | - | 0.00 | 0.3269 | no | pump_rpm=1800.00 | 1800.00 | 0.6910 | no | 0.4968 | 0.4239 | no |
+| 8 | RECOMMEND | valve_pos=65.00 | 10.00 | 0.2981 | yes | valve_pos=100.00 | 45.00 | 0.3010 | no | 0.1024 | 0.0001 | yes |
+| 9 | RECOMMEND | valve_pos=65.00 | 10.00 | 0.2617 | yes | valve_pos=100.00 | 45.00 | 0.2805 | yes | 0.1024 | 0.0001 | no |
+| 10 | RECOMMEND | valve_pos=65.00 | 10.00 | 0.2186 | yes | valve_pos=100.00 | 45.00 | 0.2437 | yes | 0.1024 | 0.0001 | no |
+| 11 | RECOMMEND | valve_pos=65.00 | 10.00 | 0.2146 | yes | pump_rpm=2400.00 | 1800.00 | 0.6213 | no | 0.1024 | 0.5699 | yes |
+| 12 | RECOMMEND | valve_pos=65.00 | 10.00 | 0.2465 | yes | valve_pos=100.00 | 45.00 | 0.2830 | yes | 0.1024 | 0.0001 | no |
+| 13 | ABSTAIN | - | 0.00 | 0.3478 | no | valve_pos=100.00 | 45.00 | 0.4060 | no | 0.4968 | 0.0001 | no |
+| 14 | RECOMMEND | valve_pos=65.00 | 10.00 | 0.2610 | yes | valve_pos=100.00 | 45.00 | 0.2844 | yes | 0.1024 | 0.0001 | no |
+| 15 | RECOMMEND | valve_pos=65.00 | 10.00 | 0.2219 | yes | valve_pos=100.00 | 45.00 | 0.2455 | yes | 0.1024 | 0.0001 | no |
+| 16 | RECOMMEND | valve_pos=65.00 | 10.00 | 0.2012 | yes | valve_pos=100.00 | 45.00 | 0.2449 | yes | 0.1024 | 0.0001 | no |
+| 17 | ABSTAIN | - | 0.00 | 0.3163 | no | valve_pos=100.00 | 45.00 | 0.3471 | no | 0.4968 | 0.0001 | no |
+| 18 | RECOMMEND | valve_pos=65.00 | 10.00 | 0.2801 | yes | valve_pos=100.00 | 45.00 | 0.3149 | no | 0.1024 | 0.0001 | yes |
+| 19 | RECOMMEND | valve_pos=65.00 | 10.00 | 0.2445 | yes | valve_pos=100.00 | 45.00 | 0.2792 | yes | 0.1024 | 0.0001 | no |
+| 20 | ABSTAIN | - | 0.00 | 0.3948 | no | valve_pos=100.00 | 45.00 | 0.4488 | no | 0.4968 | 0.0001 | no |
+
+- recommendations: **14 / 20**
+- contrast (recommendation certified, baseline uncertified): **6 / 20** — seeds 4, 5, 6, 8, 11, 18
+- baseline won on realised risk: **18 / 20** — every seed except 5 and 11, where it chased the pump
+- cost ratio baseline/causal where both move: **median 4.50, range 4.50–180.00** (n = 14; only two values, because the causal side is always `valve_pos=65` at cost 10 and the baseline is either `valve_pos=100` at 45 or `pump_rpm=2400` at 1800)
+
+**The contrast holds on 6 of 20 seeds, fewer than half.** The demo may claim AC-8 on the
+seeds where it is demonstrated, not as a property of the fixture. The 20 split three ways:
+8 seeds have *both* sides certified (3, 9, 10, 12, 14, 15, 16, 19 — no contrast, but no
+naive failure either), 6 have *neither* side certified (1, 2, 7, 13, 17, 20), and only
+6 exhibit the contrast. Seed 27, the cited demo seed, is not in this sample; seeds 1–20
+were used because the request fixed the range.
+
+Two details that the table alone would hide. First, the causal recommendation is a single
+action on every recommending seed: the cheapest in-envelope grid step above the observed
+valve position is `valve_pos=65` from ≈55, which costs 10 and certifies on 14 of 20 fits.
+The fit seed changes the *certificate*, not the action, so `realised` is the same 0.1024
+on all 14 rows — it measures the action, not the fit. Second, the baseline reaches a lower
+realised risk on 18 of 20 seeds (0.0001 against 0.1024 on the valve-widening seeds). The
+disclosure AC-8 already carries — the naive baseline wins on realised risk by brute force
+— is the normal case, not an artefact of seed 27. What fails for the baseline is the
+certificate (`p95 > tau`), and only on 6 seeds does that failure separate it from the
+causal action.
+
+## AC-5 at the app's discovery length (T=3000)
+
+The spike table above and AC-5 in `SPEC.md` were measured at `simulate(4000, ...)`, but
+`app/api.py` sets `DISCOVERY_STEPS = 3000`. The shorter trace is the one the demo runs,
+so the recovery numbers should be reported there too. Same protocol otherwise: PCMCI+,
+`fault_rate=0.0`, `drift=False`, `excite=True`, `tau_max=2`, `pc_alpha=0.05`, scored
+against `GT_EDGES`; `precision` is directed, `recall` is skeleton-inclusive (the fields
+the AC-5 test asserts).
+
+Command: `uv run python scripts/measure_ac8.py --ac5`.
+
+| seed | precision (directed) | precision incl. indeterminate | recall | recall directed | SHD directed | SHD all |
+|---|---|---|---|---|---|---|
+| 1 | 0.9412 | 0.8000 | 1.0000 | 1.0000 | 1 | 4 |
+| 2 | 0.8333 | 0.7143 | 0.9375 | 0.9375 | 4 | 7 |
+| 3 | 1.0000 | 0.8421 | 1.0000 | 1.0000 | 0 | 3 |
+| 4 | 0.8421 | 0.7619 | 1.0000 | 1.0000 | 3 | 5 |
+| 5 | 0.7895 | 0.7143 | 0.9375 | 0.9375 | 5 | 7 |
+| 6 | 0.9412 | 0.8889 | 1.0000 | 1.0000 | 1 | 2 |
+| 7 | 1.0000 | 0.8421 | 1.0000 | 1.0000 | 0 | 3 |
+| 8 | 0.8889 | 0.7273 | 1.0000 | 1.0000 | 2 | 6 |
+| 9 | 1.0000 | 0.8421 | 1.0000 | 1.0000 | 0 | 3 |
+| 10 | 0.8333 | 0.7143 | 0.9375 | 0.9375 | 4 | 7 |
+
+- precision: min 0.7895, median 0.9150, max 1.0000
+- recall: min 0.9375, median 1.0000, max 1.0000
+- below 0.80 on either metric: **1 / 10** (seed 5, precision 0.7895)
+
+At the length the app actually uses, AC-5's bars hold on 9 of 10 seeds: recall never
+falls below 0.9375, and only seed 5 dips under 0.80 precision. This is a different seed
+set from AC-5's seeds 7–16, so it neither confirms nor contradicts the "3 of 10 fail"
+wording — it measures the app's configuration rather than the spike's. The seed-7 graph
+the app serves is precision 1.000, skeleton-inclusive recall 1.000, `shd_directed` 0,
+`shd_all` 3 at T=3000, against 1.000 / 1.000 / 0 / 2 at T=4000 in the v4 table: the
+shorter trace adds one indeterminate link, which `shd_all` charges and the AC-5 bars do
+not.
