@@ -47,6 +47,8 @@ from pathlib import Path
 if __package__ in (None, ""):     # allow `python sim/plant.py --selftest`
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from core.cost_model import (  # noqa: E402,F401  (re-exported: same names as before)
+    COST_PER_PUMP_RPM, COST_PER_VALVE_UNIT, MAX_PUMP_DELTA, MAX_VALVE_DELTA, cost)
 from sim.calibrate import CALIB_PATH, zscore  # noqa: E402
 
 FAIL_THRESHOLD = 0.90
@@ -160,12 +162,7 @@ OBSERVED = [
     "power_draw", "filter_clog", "risk_index",
 ]
 
-# declared operator cost model (rupees per unit of change)
-COST_PER_VALVE_UNIT = 1.0
-COST_PER_PUMP_RPM = 6.0
-# admissible movement per maintenance window
-MAX_VALVE_DELTA = 45.0
-MAX_PUMP_DELTA = 300.0
+# cost model lives in core/cost_model.py and is re-exported above
 RISK_CEILING = 0.30
 
 
@@ -371,14 +368,6 @@ def simulate(steps: int = 600, *, fault_rate: float = 0.0016, fault_from: int = 
         act = action if (action and action_at is not None and t >= action_at) else None
         rows.append(plant.step(act, fault))
     return plant, rows, plant.events
-
-
-def cost(action: dict[str, float], base: dict[str, float] | None = None) -> float:
-    base = base or {"pump_rpm": NOMINAL["pump_rpm"], "valve_pos": NOMINAL["valve_pos"]}
-    return (
-        abs(action.get("valve_pos", base["valve_pos"]) - base["valve_pos"]) * COST_PER_VALVE_UNIT
-        + abs(action.get("pump_rpm", base["pump_rpm"]) - base["pump_rpm"]) * COST_PER_PUMP_RPM
-    )
 
 
 def trace(steps: int = 600) -> list[dict]:
