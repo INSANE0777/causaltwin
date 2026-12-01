@@ -77,13 +77,13 @@ observed row and a fitted model.
 | AC-2 | The clog fault reaches failure | `simulate(600)` → `risk[-1] ≥ 0.85`, `failure_step` set — **margin is thin: 0.888 measured** |
 | AC-3 | Valve is the effective control | valve→100 at t=300 → risk drops ≥ 0.30 |
 | AC-4 | Pump is dominated | pump→2400 improves ≥ 0.15 less than valve **and** costs ≥ 5× more |
-| AC-5 | Discovery recovers the truth | PCMCI+ (primary) on stationary excited data, `simulate(4000, fault_rate=0, drift=False, excite=True)` → precision & recall ≥ 0.80 |
-| AC-6 | The confounder is exposed | LPCMCI returns the `vibration ↔ risk_index` pair as **bidirected** (confounded); PCMCI+ leaves it **unoriented** (`x-x`). Neither claims vibration is a cause. The behavioural proof is AC-8: acting on the pump does not buy the risk drop a correlation model predicts. Seed-dependent — LPCMCI orients it on 1 of 5 seeds; report the rate |
+| AC-5 | Discovery recovers the truth | PCMCI+ (primary) on stationary excited data → precision & recall ≥ 0.80. **Report the median and the minimum across 10 seeds**, not the best seed. Current spread: precision 0.789–1.000, two of ten seeds below 0.80 |
+| AC-6 | The confounder is exposed | LPCMCI returns the `vibration ↔ risk_index` pair as **bidirected** (confounded); PCMCI+ leaves it indeterminate. Neither claims vibration is a cause. The behavioural proof is AC-8. Seed-dependent: LPCMCI fails to mark the pair on 2 of 10 seeds (5, 10). **Confounded pairs are scored** — an invented bidirected edge counts against precision |
 | AC-7 | Predictions are honest | \|predicted − realised Δrisk\| / realised ≤ 0.25 on the learned model vs the oracle |
 | AC-8 | The naive baseline fails | correlation-only recommendation has worse realised risk than the causal one, at any cost |
 | AC-9 | Abstention works | at `τ = 0.05` under a severe fault → `status == "ABSTAIN"`, `action == {}` |
 | AC-10 | No actuator change costs zero | `cost(base) == 0.0` |
-| AC-11 | The graph is dynamic | edge strength differs between an early and a late window |
+| AC-11 | The graph is dynamic | edge **strength** (not only presence) differs between an early and a late window, measured on an excited trace |
 | AC-12 | Reproducible | same seed → identical trace hash |
 | AC-13 | UI answers fast | what-if round-trip < 200 ms |
 
@@ -123,8 +123,8 @@ class GraphResult:
     confounded: list[tuple[str, str]]
     shd: int; precision: float; recall: float; f1: float
 
-run(rows, method="lpcmci") -> GraphResult
-score(found, truth) -> GraphResult
+run(rows, method="pcmci") -> GraphResult
+score(found, truth) -> GraphResult     # directed links only; `o->` is not a TP
 windowed(rows, size=800, stride=400) -> list[GraphResult]     # FR-3
 
 # core/model.py
@@ -186,3 +186,4 @@ multi-plant.
 | 2 | LPCMCI too slow for 12 vars × 2000 samples | cache the graph; reduce `tau_max` to 2; report timing honestly |
 | 3 | Learned linear model too weak for AC-7 | add per-variable lag features; report the error rather than tune the plant |
 | 4 | 6 days insufficient | tasks ordered by demo value; closed loop before dynamic graph |
+| 5 | **The plant was rebuilt to be discoverable** (every edge lagged, linear risk channel, white latent), so `P = 1.000` is partly a property of that design | disclose it in the README limitations; report the seed spread; the behavioural confounding proof (AC-8) does not depend on it |
