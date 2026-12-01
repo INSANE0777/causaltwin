@@ -1,18 +1,26 @@
 """CausalTwin HTTP API: five endpoints over one cached graph and model.
 
-Startup (import time) pays the pipeline once: a stationary excited trace is
-discovered with PCMCI+, LPCMCI is run for the latent-confounder contrast, a
-structural model is fitted on a fault-carrying trace, and the minimal
-intervention is searched on that model. Requests never repeat any of it.
+The page must not wait for the expensive part. Import builds the demo trace and
+PCMCI+ (~1 s), serves /state and /graph from that partial cache, and starts a
+daemon thread that finishes the LPCMCI confounder contrast, the fit, the model
+countdown and the intervention search. `/state` reports `warming` and
+`recommending`; `/recommend` returns a WARMING placeholder until the search is
+done. Requests never repeat the pipeline.
 
 The simulator is the oracle. It is imported in `_build` (startup only) and in
 `/apply` (the one request path allowed to read it). `/apply` deep-copies the
-cached plant, steps the clone `HORIZON` times with the action pinned and the
-same clog injection the demo ran with, then reports predicted vs realised. The
-cached plant is never mutated, so repeated applies agree exactly.
+cached plant twice -- recommended action and correlation-only baseline -- steps
+both `HORIZON` times with the same clog injection, and reports both realised
+risks. The cached plant is never mutated.
 
-Determinism: the traces, the bootstrap draws and the ensemble seeds are fixed;
-`/whatif` and `/apply` clone the same state each call.
+The countdown is a model forecast, not a trace extrapolation: each bootstrap
+coefficient draw is rolled forward 600 steps with no action and one-step
+residual noise, and the first step at risk >= 0.90 is recorded. Draws that never
+cross are kept at 600 and counted. The old linear estimate stays in the payload
+as `steps_to_failure_linear` for comparison and is never displayed.
+
+Determinism: traces, bootstrap draws, the countdown noise and the ensembles all
+use fixed seeds; /apply clones the same plant state each call.
 """
 
 from __future__ import annotations
@@ -20,18 +28,21 @@ from __future__ import annotations
 import copy
 import logging
 import math
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict
 
+from core.cost_model import cost
 from core.discover import GraphResult, run, score
-from core.model import ensemble, fit, rollout
+from core.model import _run, ensemble, fit, rollout
 from core.optimize import ACTUATORS, HORIZON, Recommendation, search
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,10 +54,10 @@ FAULT_RATE = 0.0016
 DISCOVERY_STEPS = 3000
 FIT_SEED = 27
 STATE_STEPS = 300
-# Two minutes of observed risk_index, in logit units, extrapolated linearly.
-# The clog ramp is close to linear there; a shorter window is too noisy.
-TREND_WINDOW = 120
+TREND_WINDOW = 120          # the linear comparison only
 FAIL_RISK = 0.90
+COUNTDOWN_STEPS = 600
+COUNTDOWN_SEED = 0
 
 LOG = logging.getLogger("causaltwin.api")
 
@@ -75,15 +86,22 @@ class Cache:
     rec: Recommendation | None = None
     ranges: dict[str, list[float]] = field(default_factory=dict)
     steps_to_failure: int | None = None
+    steps_to_failure_p05: int | None = None
+    steps_to_failure_p95: int | None = None
+    steps_to_failure_linear: int | None = None
+    steps_to_failure_never: int | None = None
+    steps_to_failure_draws: int | None = None
+    warming: bool = True          # model + countdown not ready
+    recommending: bool = True     # intervention search not ready
     failed: bool = False
 
 
 CACHE = Cache()
 
 
-def _steps_to_failure(rows: list[dict[str, float]], risk_now: float,
-                      window: int = TREND_WINDOW) -> int | None:
-    """Linear extrapolation of risk_index to the first step at risk >= 0.90."""
+def _steps_to_failure_linear(rows: list[dict[str, float]], risk_now: float,
+                             window: int = TREND_WINDOW) -> int | None:
+    """The previous point estimate: linear extrapolation of risk_index."""
     if risk_now >= FAIL_RISK:
         return 0
     ys = [float(r["risk_index"]) for r in rows[-window:]]
@@ -100,6 +118,46 @@ def _steps_to_failure(rows: list[dict[str, float]], risk_now: float,
     return max(0, math.ceil((target - ys[-1]) / slope))
 
 
+def _model_countdown(model, last: dict[str, float]
+                     ) -> tuple[int, int, int, int, int]:
+    """Median/p05/p95 crossing step over the fitted bootstrap draws.
+
+    Actuators are pinned at their observed settings: "no action" means the
+    operator holds the loop, the same intervention the optimiser's no-change
+    candidate scores and the plant actually performs. Each draw is also given
+    one-step residual noise, so the interval carries parameter and process
+    uncertainty. A draw that never crosses within COUNTDOWN_STEPS stays at the
+    cap instead of vanishing from the distribution.
+    """
+    pinned = {name: float(last[name]) for name in ACTUATORS}
+    n_draw = min((len(v) for v in model.coef_draws.values()), default=0)
+    draws = n_draw or 1
+    rng = np.random.default_rng(COUNTDOWN_SEED)
+    times: list[int] = []
+    never = 0
+    for i in range(draws):
+        coefs = ({var: model.coef_draws[var][i % n_draw] for var in model.parents}
+                 if n_draw else None)
+
+        def noise(var: str) -> float:
+            return float(rng.normal(0.0, model.resid[var]))
+
+        rows = _run(model, last, pinned, COUNTDOWN_STEPS, noise=noise,
+                    coefs=coefs)
+        crossing = next(
+            (j + 1 for j, row in enumerate(rows) if row["failure_risk"] >= FAIL_RISK),
+            None)
+        if crossing is None:
+            never += 1
+            times.append(COUNTDOWN_STEPS)
+        else:
+            times.append(crossing)
+    arr = np.asarray(times, dtype=float)
+    return (int(round(np.percentile(arr, 50))),
+            int(round(np.percentile(arr, 5))),
+            int(round(np.percentile(arr, 95))), never, draws)
+
+
 def _build() -> None:
     if not CALIB.is_file():
         raise RuntimeError(
@@ -108,55 +166,76 @@ def _build() -> None:
     # Startup-only oracle import. No request path except /apply imports it.
     from sim import plant as oracle
 
-    # The demo plant is built first so /state works even if discovery fails.
+    # Partial truth is ready first: the page gets risk, state and a PCMCI graph
+    # while the model and the search warm in the background.
     plant, state_rows, _ = oracle.simulate(STATE_STEPS)
     CACHE.plant = plant
     CACHE.last = state_rows[-1]
-    CACHE.steps_to_failure = _steps_to_failure(
+    CACHE.steps_to_failure_linear = _steps_to_failure_linear(
         state_rows, CACHE.last["failure_risk"])
 
-    # Discovery needs a stationary, excited trace: no drift, no fault.
     _, discovery_rows, _ = oracle.simulate(
         DISCOVERY_STEPS, fault_rate=0.0, drift=False, excite=True)
     try:
-        graph = score(run(discovery_rows, "pcmci"), oracle.GT_EDGES)
+        CACHE.graph = score(run(discovery_rows, "pcmci"), oracle.GT_EDGES)
     except Exception:
-        LOG.exception("discovery failed; serving /state only")
+        LOG.exception("PCMCI discovery failed; serving /state without a graph")
         CACHE.graph = GraphResult()
         CACHE.failed = True
+        CACHE.warming = False
+        CACHE.recommending = False
         return
 
-    # LPCMCI is the latent-confounder contrast. Its bidirected claims are kept
-    # only where PCMCI+ also leaves the same pair unresolved, which drops
-    # LPCMCI's seed-specific spurious bidirected links without consulting GT.
-    try:
-        lp = score(run(discovery_rows, "lpcmci"), oracle.GT_EDGES)
-        unresolved = {tuple(sorted((src, dst)))
-                      for src, dst, lag in graph.indeterminate if lag == 0}
-        graph.confounded = sorted({tuple(p) for p in lp.confounded} & unresolved)
-    except Exception:
-        LOG.exception("LPCMCI contrast failed; serving the PCMCI+ graph alone")
-        graph.confounded = []
-    CACHE.graph = graph
+    threading.Thread(target=_finish_warm, args=(oracle, discovery_rows),
+                     name="causaltwin-warm", daemon=True).start()
 
-    # A fault-carrying trace keeps the clog ramp in the fitted AR term
-    # (core/model.py: fitting on the stationary trace loses the demo regime).
-    _, fit_rows, _ = oracle.simulate(
-        600, fault_rate=FAULT_RATE, drift=True, excite=True, seed=FIT_SEED)
+
+def _finish_warm(oracle, discovery_rows: list[dict[str, float]]) -> None:
     try:
-        model = fit(fit_rows, graph)
+        # LPCMCI is the latent-confounder contrast. Its bidirected claims are
+        # kept only where PCMCI+ also leaves the same pair unresolved, which
+        # drops LPCMCI's seed-specific spurious bidirected links without
+        # consulting ground truth.
+        try:
+            lp = score(run(discovery_rows, "lpcmci"), oracle.GT_EDGES)
+            unresolved = {tuple(sorted((src, dst)))
+                          for src, dst, lag in CACHE.graph.indeterminate
+                          if lag == 0}
+            CACHE.graph.confounded = sorted(
+                {tuple(p) for p in lp.confounded} & unresolved)
+        except Exception:
+            LOG.exception("LPCMCI contrast failed; serving the PCMCI+ graph alone")
+            CACHE.graph.confounded = []
+
+        # A fault-carrying trace keeps the clog ramp in the fitted AR term
+        # (core/model.py: fitting on the stationary trace loses the demo regime).
+        _, fit_rows, _ = oracle.simulate(
+            600, fault_rate=FAULT_RATE, drift=True, excite=True, seed=FIT_SEED)
+        model = fit(fit_rows, CACHE.graph)
+        CACHE.model = model
+        CACHE.ranges = {
+            name: [float(model.range[name][0]), float(model.range[name][1])]
+            for name in ACTUATORS
+        }
+        median, p05, p95, never, draws = _model_countdown(model, CACHE.last)
+        CACHE.steps_to_failure = median
+        CACHE.steps_to_failure_p05 = p05
+        CACHE.steps_to_failure_p95 = p95
+        CACHE.steps_to_failure_never = never
+        CACHE.steps_to_failure_draws = draws
+        CACHE.warming = False
+        LOG.info("model ready: countdown %d (%d-%d), %d/%d capped",
+                 median, p05, p95, never, draws)
+
         rec = search(model, CACHE.last, tau=TAU, rows=fit_rows)
+        CACHE.rec = rec
+        LOG.info("search ready: %s cost=%.2f", rec.status, rec.cost)
     except Exception:
-        LOG.exception("fit/search failed; /recommend and /whatif unavailable")
+        LOG.exception("model or search warm failed; recommendation unavailable")
         CACHE.failed = True
-        return
-
-    CACHE.model = model
-    CACHE.rec = rec
-    CACHE.ranges = {
-        name: [float(model.range[name][0]), float(model.range[name][1])]
-        for name in ACTUATORS
-    }
+    finally:
+        CACHE.warming = False
+        CACHE.recommending = False
 
 
 def _rec_json(rec: Recommendation) -> dict:
@@ -180,10 +259,16 @@ def _rec_json(rec: Recommendation) -> dict:
 
 
 def _require_model() -> None:
-    if CACHE.model is None or CACHE.rec is None:
+    if CACHE.model is None:
         raise HTTPException(
-            503, "the fit or the intervention search failed at startup; "
-                 "see the server log")
+            503, "the model is still warming; retry when /state says warming=false")
+
+
+def _require_rec() -> None:
+    if CACHE.rec is None:
+        raise HTTPException(
+            503, "the recommendation is still warming; retry when "
+                 "/state says recommending=false")
 
 
 def _checked(name: str, value: float) -> float:
@@ -224,6 +309,16 @@ def state() -> dict:
         "t": int(CACHE.plant.t),
         "risk": round(float(CACHE.last["failure_risk"]), 6),
         "steps_to_failure": CACHE.steps_to_failure,
+        "steps_to_failure_p05": CACHE.steps_to_failure_p05,
+        "steps_to_failure_p95": CACHE.steps_to_failure_p95,
+        "steps_to_failure_linear": CACHE.steps_to_failure_linear,
+        "steps_to_failure_never": CACHE.steps_to_failure_never,
+        "steps_to_failure_draws": CACHE.steps_to_failure_draws,
+        "steps_to_failure_horizon": COUNTDOWN_STEPS,
+        "countdown_method": "model",
+        "warming": CACHE.warming,
+        "recommending": CACHE.recommending,
+        "model_ready": CACHE.model is not None,
         "alive": not CACHE.plant.failed,
         "risk_index": round(float(CACHE.last["risk_index"]), 6),
         # The UI needs the fitted bounds and the current setpoints to bound its
@@ -250,7 +345,9 @@ def graph() -> dict:
         ],
         "confounded": [list(pair) for pair in g.confounded],
         "precision": round(float(g.precision), 4),
+        "precision_all": round(float(g.precision_including_indeterminate), 4),
         "recall": round(float(g.recall), 4),
+        "recall_directed": round(float(g.recall_directed), 4),
         "shd_directed": int(g.shd_directed),
         "shd_all": int(g.shd_all),
         "failed": bool(CACHE.failed),
@@ -281,23 +378,52 @@ def whatif(body: WhatIfBody) -> dict:
 
 @app.post("/recommend")
 def recommend() -> dict:
-    _require_model()
-    return _rec_json(CACHE.rec)  # type: ignore[arg-type]
+    if CACHE.rec is None:
+        if CACHE.failed:
+            raise HTTPException(503, "the intervention search failed at startup")
+        return {"warming": True, "recommending": True,
+                "status": "WARMING", "tau": TAU}
+    return _rec_json(CACHE.rec)
 
 
 @app.post("/apply")
 def apply_endpoint(body: ApplyBody | None = None) -> dict:
-    _require_model()
+    _require_rec()
+    rec = CACHE.rec
+    baseline = rec.baseline or {}
+    baseline_action = {k: float(v) for k, v in baseline.get("action", {}).items()}
+    baseline_cost = float(baseline.get("cost", 0.0))
+    baseline_pred = baseline.get("predicted_risk")
+
+    # Honesty guard: nothing was certified, so no intervention is applied.
+    if rec.status != "RECOMMEND":
+        return {
+            "action": {},
+            "baseline_action": baseline_action,
+            "predicted_risk": None,
+            "predicted_risk_p95": None,
+            "realised_risk": None,
+            "baseline_predicted_risk": baseline_pred,
+            "baseline_realised_risk": None,
+            "cost": 0.0,
+            "baseline_cost": baseline_cost,
+            "cost_ratio": None,
+            "horizon": float(HORIZON),
+            "horizon_steps": HORIZON,
+            "tau": TAU,
+            "within_ceiling": None,
+            "reason": f"no recommendation: status {rec.status}",
+        }
+
     # The oracle is read only here. The import is local so the boundary is
-    # visible: startup builds the trace, this endpoint steps a clone of it.
+    # visible: startup builds the trace, this endpoint steps clones of it.
     from sim.plant import Plant
 
     if not isinstance(CACHE.plant, Plant):
         raise RuntimeError("cached plant is not a Plant")
 
     if body is None or body.action is None:
-        action = (dict(CACHE.rec.action) if CACHE.rec and CACHE.rec.action
-                  else {name: float(CACHE.last[name]) for name in ACTUATORS})
+        action = {k: float(v) for k, v in rec.action.items()}
     else:
         extra = sorted(set(body.action) - set(ACTUATORS))
         if extra:
@@ -305,20 +431,38 @@ def apply_endpoint(body: ApplyBody | None = None) -> dict:
         action = _pinned(body.action)
     for name, value in action.items():
         _checked(name, float(value))
+    baseline_action = _pinned(baseline_action)
 
     mean, (_, p95) = ensemble(CACHE.model, CACHE.last, action, HORIZON)
-    clone = copy.deepcopy(CACHE.plant)
-    rows = clone.run(HORIZON, action=action, fault={"clog": FAULT_RATE})
-    realised = float(rows[-1]["failure_risk"])
+
+    def realised(act: dict[str, float]) -> float:
+        clone = copy.deepcopy(CACHE.plant)
+        rows = clone.run(HORIZON, action=act, fault={"clog": FAULT_RATE})
+        return float(rows[-1]["failure_risk"])
+
+    causal_realised = realised(action)
+    baseline_realised = realised(baseline_action)
+    causal_cost = cost(action, CACHE.last)
+    baseline_cost = cost(baseline_action, CACHE.last)
     return {
         "action": {k: round(float(v), 6) for k, v in action.items()},
+        "baseline_action": {k: round(float(v), 6)
+                            for k, v in baseline_action.items()},
         "predicted_risk": round(float(mean), 6),
         "predicted_risk_p95": round(float(p95), 6),
-        "realised_risk": round(realised, 6),
+        "realised_risk": round(causal_realised, 6),
+        "baseline_predicted_risk": (round(float(baseline_pred), 6)
+                                    if baseline_pred is not None else None),
+        "baseline_realised_risk": round(baseline_realised, 6),
+        "cost": round(float(causal_cost), 6),
+        "baseline_cost": round(float(baseline_cost), 6),
+        "cost_ratio": (round(baseline_cost / causal_cost, 6)
+                       if causal_cost > 0 else None),
         "horizon": float(HORIZON),
         "horizon_steps": HORIZON,
         "tau": TAU,
-        "within_ceiling": realised <= TAU,
+        "within_ceiling": causal_realised <= TAU,
+        "reason": None,
     }
 
 

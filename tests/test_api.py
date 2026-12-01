@@ -1,8 +1,10 @@
 """Contract tests for the five endpoints.
 
-`app.api` builds the demo trace, recovers the graph, fits the model and runs the
-cached intervention search at import time. That cost is paid once for the whole
-module: the client fixture is module-scoped and every test reads the cache.
+`app.api` builds the demo trace and PCMCI+ at import (~1 s), then warms the
+LPCMCI contrast, the fit, the model countdown and the intervention search in a
+daemon thread. The client fixture waits for that warm once for the module; every
+test then reads the cache. The whole file is deterministic because the traces,
+bootstrap draws, countdown noise and ensembles use fixed seeds.
 """
 
 from __future__ import annotations
@@ -14,7 +16,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api import HORIZON, app
+from app.api import CACHE, COUNTDOWN_STEPS, HORIZON, app
 
 ROOT = Path(__file__).resolve().parents[1]
 API_SRC = (ROOT / "app" / "api.py").read_text(encoding="utf-8")
@@ -23,6 +25,13 @@ API_SRC = (ROOT / "app" / "api.py").read_text(encoding="utf-8")
 @pytest.fixture(scope="module")
 def client():
     with TestClient(app) as c:
+        deadline = time.time() + 180
+        while (CACHE.warming or CACHE.recommending) and time.time() < deadline:
+            time.sleep(0.2)
+        assert not CACHE.warming and not CACHE.recommending, (
+            "background warm did not finish within 180 s")
+        assert CACHE.model is not None, "model warm failed"
+        assert CACHE.rec is not None, "intervention search warm failed"
         yield c
 
 
@@ -35,10 +44,24 @@ def test_state_returns_risk_and_countdown(client):
     assert state["alive"] is True
     assert 0.0 <= state["risk"] <= 1.0
     assert isinstance(state["risk_index"], float)
+    assert state["warming"] is False
+    assert state["recommending"] is False
+    assert state["model_ready"] is True
 
-    steps = state["steps_to_failure"]
-    assert steps is not None, "the demo cut is before failure; a trend must exist"
-    assert isinstance(steps, int) and steps > 0
+    assert state["countdown_method"] == "model"
+    assert state["steps_to_failure_horizon"] == COUNTDOWN_STEPS
+    median = state["steps_to_failure"]
+    p05 = state["steps_to_failure_p05"]
+    p95 = state["steps_to_failure_p95"]
+    assert isinstance(median, int) and median > 0
+    assert isinstance(p05, int) and isinstance(p95, int)
+    assert p05 <= median <= p95
+    assert isinstance(state["steps_to_failure_never"], int)
+    assert state["steps_to_failure_draws"] > 0
+    # The old point estimate is kept for comparison, not displayed.
+    assert state["steps_to_failure_linear"] is not None
+    assert state["steps_to_failure_linear"] != median
+
     assert set(state["ranges"]) == {"valve_pos", "pump_rpm"}
     for lo, hi in state["ranges"].values():
         assert lo < hi
@@ -56,12 +79,15 @@ def test_graph_reports_scores_and_edges(client):
         assert edge["lag"] in (1, 2)
         assert edge["strength"] > 0.0
 
-    # AC-5: scored against the declared graph, on a stationary trace.
-    assert g["precision"] >= 0.80
+    # AC-5: directed scores. The all-claims denominator includes the three
+    # indeterminate pairs, so the flattering half is never shown alone.
+    assert g["precision"] == 1.0
+    assert g["precision_all"] == pytest.approx(16 / 19, abs=0.01)
+    assert g["precision_all"] < g["precision"]
     assert g["recall"] >= 0.80
-    assert isinstance(g["shd_directed"], int)
-    assert isinstance(g["shd_all"], int)
-    assert g["shd_all"] >= g["shd_directed"]
+    assert g["shd_directed"] == 0
+    assert g["shd_all"] == 3
+    assert g["shd_all"] > g["shd_directed"]
 
     # AC-6: the latent pair is presented as a pair, never as a directed edge.
     pairs = {tuple(sorted(pair)) for pair in g["confounded"]}
@@ -116,7 +142,7 @@ def test_recommend_uses_fitted_rows(client):
     assert baseline["cost"] > rec["cost"]
 
 
-def test_apply_returns_predicted_and_realised(client):
+def test_apply_returns_both_realised_risks(client):
     rec = client.post("/recommend", json={}).json()
     response = client.post("/apply", json={"action": rec["action"]})
     assert response.status_code == 200
@@ -125,20 +151,53 @@ def test_apply_returns_predicted_and_realised(client):
     assert applied["horizon_steps"] == HORIZON
     assert applied["horizon"] == float(HORIZON)
     assert set(applied["action"]) == {"valve_pos", "pump_rpm"}
-    assert applied["predicted_risk"] == pytest.approx(rec["predicted_risk"], abs=1e-5)
+    assert set(applied["baseline_action"]) == {"valve_pos", "pump_rpm"}
+    assert applied["action"]["valve_pos"] == pytest.approx(
+        rec["action"]["valve_pos"], abs=1e-5)
+    assert applied["baseline_action"]["pump_rpm"] == pytest.approx(
+        rec["baseline"]["action"]["pump_rpm"], abs=1e-5)
+    assert applied["predicted_risk"] == pytest.approx(
+        rec["predicted_risk"], abs=1e-5)
     assert applied["predicted_risk_p95"] == pytest.approx(
         rec["predicted_risk_p95"], abs=1e-5)
+    assert applied["baseline_predicted_risk"] == pytest.approx(
+        rec["baseline"]["predicted_risk"], abs=1e-5)
 
+    # AC-14: the causal recommendation survives contact with the oracle; the
+    # correlation-only action is run on a second clone from the same state.
     assert 0.0 <= applied["realised_risk"] <= 1.0
-    # AC-14: a certified recommendation survives contact with the oracle, and
-    # the learned model was within ten points of it here.
+    assert 0.0 <= applied["baseline_realised_risk"] <= 1.0
     assert applied["realised_risk"] <= applied["tau"]
     assert applied["within_ceiling"] is True
-    assert abs(applied["realised_risk"] - applied["predicted_risk"]) < 0.10
+    assert applied["baseline_realised_risk"] > applied["realised_risk"]
+    assert applied["reason"] is None
 
-    # Determinism: the clone starts from the cached plant every time.
+    # Costs come from the shared cost model and the ratio is computed from them.
+    assert applied["cost"] == pytest.approx(rec["cost"], abs=1e-5)
+    assert applied["baseline_cost"] == pytest.approx(
+        rec["baseline"]["cost"], abs=1e-5)
+    assert applied["cost_ratio"] == pytest.approx(
+        applied["baseline_cost"] / applied["cost"], rel=1e-4)
+
+    # Determinism: both clones start from the cached plant every time.
     again = client.post("/apply", json={"action": rec["action"]}).json()
     assert again["realised_risk"] == applied["realised_risk"]
+    assert again["baseline_realised_risk"] == applied["baseline_realised_risk"]
+
+
+def test_apply_abstain_guard(client):
+    original = CACHE.rec.status
+    CACHE.rec.status = "ABSTAIN"
+    try:
+        response = client.post("/apply", json={})
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["realised_risk"] is None
+        assert payload["baseline_realised_risk"] is None
+        assert payload["within_ceiling"] is None
+        assert "ABSTAIN" in payload["reason"]
+    finally:
+        CACHE.rec.status = original
 
 
 def test_unknown_body_returns_422(client):

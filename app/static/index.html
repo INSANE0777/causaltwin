@@ -38,7 +38,7 @@
   button{font:inherit;color:inherit}
   .shell{
     display:grid;
-    grid-template-rows:auto auto minmax(200px,1fr) clamp(250px,34vh,380px);
+    grid-template-rows:auto auto minmax(200px,1fr) clamp(250px,36vh,420px);
     gap:clamp(6px,1.1vh,14px);
     padding:clamp(9px,1.5vh,18px) clamp(14px,2vw,28px) clamp(8px,1.2vh,14px);
     height:100vh;height:100dvh;
@@ -84,9 +84,10 @@
   .hero-right{display:grid;grid-template-columns:1fr auto;align-items:end;gap:clamp(12px,2vw,30px);min-width:0}
   .clockwrap{display:flex;flex-direction:column;justify-content:flex-end;min-width:0}
   .clock{font-family:var(--mono);font-weight:300;font-size:clamp(30px,5.6vh,58px);
-    line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:var(--ink);margin-top:4px}
+    line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:var(--ink);margin-top:4px;white-space:nowrap}
   .clock:before{content:"≈ ";color:var(--dim);font-size:.55em;vertical-align:.35em}
   .clock.new:before{content:""}
+  .clockrange{font-size:.42em;color:var(--muted);letter-spacing:-.02em;margin-left:.18em;white-space:nowrap}
   .sub{font-family:var(--mono);font-size:9.5px;color:var(--dim);margin-top:5px;letter-spacing:.03em}
   .meta{display:flex;flex-direction:column;gap:7px;padding-bottom:3px;border-left:1px solid var(--line);
     padding-left:clamp(10px,1.6vw,20px);min-width:112px}
@@ -171,7 +172,12 @@
     border:1px solid currentColor;border-radius:1px;white-space:nowrap;line-height:1.1}
   .badge.recommend{color:var(--amber)} .badge.abstain{color:var(--red)}
   .badge.no_action_required{color:var(--green)}
+  .badge.warming{color:var(--muted)}
   .badge.idle{color:var(--dim)}
+  .spinner{display:inline-block;width:8px;height:8px;border:1px solid var(--dim);
+    border-top-color:var(--amber);border-radius:50%;animation:spin 1s linear infinite;
+    margin-right:6px;vertical-align:0}
+  @keyframes spin{to{transform:rotate(360deg)}}
   .rechead .hint{font-family:var(--mono);font-size:8px;color:var(--dim);text-align:right;
     overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .actionline{font-size:clamp(13px,1.55vw,17px);line-height:1.22;font-weight:400;color:var(--ink);
@@ -205,7 +211,7 @@
   .recnote .warn{color:var(--amber)}
 
   .apply{padding:clamp(6px,1vh,11px) clamp(10px,1.2vw,16px);display:flex;flex-direction:column;
-    justify-content:center;gap:5px;min-height:0;flex:0 0 80px}
+    justify-content:center;gap:5px;min-height:0;flex:0 0 92px}
   .applyrow{display:flex;align-items:center;gap:12px;min-width:0}
   #applybtn{
     flex:0 0 auto;background:var(--amber);color:#17130b;border:1px solid var(--amber);
@@ -221,25 +227,41 @@
   #aagain{background:none;border:0;padding:0;font:inherit;color:var(--muted);
     text-decoration:underline;cursor:pointer}
   #aagain:disabled{color:var(--dim);text-decoration:none;cursor:default}
-  .applyresult{display:grid;grid-template-columns:1fr 12px 1fr 1fr;gap:6px;align-items:end;min-width:0}
+  .applyresult{display:grid;grid-template-columns:minmax(0,1.15fr) 12px minmax(0,1.05fr) minmax(0,.8fr);
+    gap:5px 8px;align-items:end;min-width:0}
   .applyresult[hidden]{display:none}
+  .applymeta{grid-column:1/-1;font-family:var(--mono);font-size:7.5px;color:var(--dim);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-top:1px solid var(--line);
+    padding-top:3px}
   .arcol{display:flex;flex-direction:column;gap:1px;min-width:0}
-  .arcol span{font-family:var(--mono);font-size:7.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
-  .arcol b{font-family:var(--mono);font-size:clamp(13px,1.6vw,19px);font-weight:500;color:var(--ink);
+  .arcol > span{font-family:var(--mono);font-size:7.5px;letter-spacing:.08em;text-transform:uppercase;
+    color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .arcol > span b{color:var(--muted);font-weight:500;text-transform:none;letter-spacing:.01em}
+  .arcol > b{font-family:var(--mono);font-size:clamp(14px,1.7vw,20px);font-weight:500;color:var(--ink);
     font-variant-numeric:tabular-nums;white-space:nowrap}
   .arcol b.good{color:var(--green)} .arcol b.bad{color:var(--red)}
-  .arcol small{font-family:var(--mono);font-size:8px;color:var(--dim);white-space:nowrap;
+  .arcol small{font-family:var(--mono);font-size:7.5px;color:var(--dim);white-space:nowrap;
     overflow:hidden;text-overflow:ellipsis}
-  .ararrow{font-family:var(--mono);color:var(--dim);padding-bottom:6px;text-align:center}
-  .applyresult .ok{color:var(--green)}
+  .arcol small.ok{color:var(--green)}
+  .ararrow{font-family:var(--mono);color:var(--dim);padding-bottom:12px;text-align:center;font-size:9px}
 
+  @media (min-height:900px){
+    .shell{grid-template-rows:auto auto minmax(200px,1fr) 400px;padding-bottom:18px}
+    .lower,.whatif,.rightcol{height:400px;max-height:400px}
+    .apply{flex-basis:110px}
+  }
   @media (max-height:760px){
-    .shell{gap:5px}
+    .shell{gap:5px;padding-bottom:18px;grid-template-rows:auto auto minmax(200px,1fr) 280px}
+    .lower,.whatif,.rightcol{height:280px;max-height:280px}
+    .whatif{margin-bottom:18px}
+    .risknum{font-size:clamp(56px,10.2vh,142px)}
     .recstats{padding:2px 0}
     .rec{gap:4px}
     .recnote{display:none}
     .actionline{font-size:14px}
-    .arcol b{font-size:16px}
+    .actionline .hold{display:none}
+    .apply{flex-basis:84px}
+    .arcol > b{font-size:16px}
   }
   @media (max-width:1100px){
     .hero{grid-template-columns:minmax(0,1.2fr) minmax(240px,1fr)}
@@ -289,8 +311,8 @@
     <div class="hero-right">
       <div class="clockwrap">
         <div class="eyebrow">estimated time to 90% risk</div>
-        <div class="clock" id="clock">—</div>
-        <div class="sub" id="clocksub">— steps at 1 Hz · trend extrapolation</div>
+        <div class="clock" id="clock"><span id="clockmain">—</span><span class="clockrange" id="clockrange"></span></div>
+        <div class="sub" id="clocksub">model forecast, not an oracle read</div>
       </div>
       <div class="meta">
         <div><span>risk_index</span><b id="riskindex">—</b></div>
@@ -328,7 +350,7 @@
             <label for="valve">valve <span class="unit">units</span></label>
             <output id="valveval" for="valve">—</output>
           </div>
-          <input id="valve" type="range" min="0" max="100" step="any" value="55"
+          <input id="valve" type="range" min="0" max="100" step="any" value="55" disabled
                  aria-label="Valve position, bounded to the fitted range">
         </div>
         <div class="ctl">
@@ -336,7 +358,7 @@
             <label for="pump">pump <span class="unit">rpm</span></label>
             <output id="pumpval" for="pump">—</output>
           </div>
-          <input id="pump" type="range" min="800" max="3600" step="1" value="2100"
+          <input id="pump" type="range" min="800" max="3600" step="1" value="2100" disabled
                  aria-label="Pump speed, bounded to the fitted range">
         </div>
       </div>
@@ -376,19 +398,30 @@
 
       <section class="panel apply" aria-label="Apply the recommendation to the plant">
         <div class="applyrow" id="applyrow">
-          <button id="applybtn" type="button" disabled aria-describedby="applyhint">Apply to plant →</button>
+          <button id="applybtn" type="button" disabled aria-describedby="applyhint">Apply both to plant →</button>
           <div class="applyhint" id="applyhint">
-            <b>The oracle is read only here.</b> Deep-copies the plant, runs 120 steps
-            with the action pinned, discards the clone.
+            <b>The oracle is read only here.</b> Two clones: the recommendation and
+            the correlation-only baseline. 120 steps each; the twin is unchanged.
           </div>
         </div>
         <div class="applyresult" id="applyresult" hidden aria-live="polite">
-          <div class="arcol"><span>predicted</span><b id="apred">—</b><small id="ap95">—</small></div>
-          <div class="ararrow">→</div>
-          <div class="arcol"><span>realised</span><b id="areal">—</b><small id="adelta">—</small></div>
-          <div class="arcol"><span>horizon</span><b id="ahorizon">120</b>
+          <div class="arcol">
+            <span>causal · <b id="aact">—</b></span>
+            <b id="areal">—</b>
+            <small><span id="acost">—</span> · pred <span id="apred">—</span></small>
+          </div>
+          <div class="ararrow">vs</div>
+          <div class="arcol">
+            <span>baseline · <b id="abact">—</b></span>
+            <b id="abreal">—</b>
+            <small><span id="abcost">—</span> · pred <span id="abpred">—</span></small>
+          </div>
+          <div class="arcol">
+            <span>cost ratio</span>
+            <b id="aratio">—</b>
             <small><span id="aflag">—</span> · <button id="aagain" type="button" hidden>again</button></small>
           </div>
+          <div class="applymeta" id="ameta">oracle clones · 120 steps · twin unchanged</div>
         </div>
       </section>
     </div>
@@ -406,6 +439,8 @@
     state: null, graph: null, rec: null, whatif: null,
     errored: new Set(), lastGood: null, applyBusy: false,
     whatifCtrl: null, whatifTimer: null,
+    slidersReady: false, pollTimer: null, pollDeadline: null,
+    graphFresh: false,
   };
 
   // ---------- formatting ----------
@@ -494,25 +529,46 @@
     bar.style.background = cls === "high" ? "var(--red)" : cls === "mid" ? "var(--amber)" : "var(--muted)";
 
     const st = d.steps_to_failure;
-    const cl = $("#clock");
-    if (st == null) {
-      cl.textContent = "never";
+    const cl = $("#clock"), main = $("#clockmain"), range = $("#clockrange"),
+          sub = $("#clocksub");
+    if (st == null && d.warming) {
       cl.classList.add("new");
-      $("#clocksub").textContent = "no crossing at the current trend";
+      main.textContent = "—";
+      range.textContent = "";
+      sub.textContent = "model forecast warming · not an oracle read";
+    } else if (st == null) {
+      cl.classList.add("new");
+      main.textContent = "never";
+      range.textContent = "";
+      sub.textContent = "model forecast, not an oracle read";
     } else {
       cl.classList.remove("new");
-      cl.textContent = clock(st);
-      const label = st === 1 ? "step" : "steps";
-      $("#clocksub").textContent = `${num(st)} ${label} at 1 Hz · trend extrapolation`;
+      const never = Number(d.steps_to_failure_never || 0);
+      const horizon = Number(d.steps_to_failure_horizon || 600);
+      const capped = (value) => clock(value) + (never > 0 && value >= horizon ? "+" : "");
+      main.textContent = capped(st);
+      range.textContent = (d.steps_to_failure_p05 != null && d.steps_to_failure_p95 != null)
+        ? ` (${capped(d.steps_to_failure_p05)} – ${capped(d.steps_to_failure_p95)})`
+        : "";
+      const capNote = never > 0
+        ? `${never}/${d.steps_to_failure_draws || "?"} draws capped at ${horizon}+`
+        : "median crossing";
+      sub.textContent = `model forecast, not an oracle read · ${capNote} · 1 Hz`;
     }
     $("#tline").textContent = `t ${num(d.t)}`;
     $("#aliveline").innerHTML = d.alive ? "plant <b>alive</b>" : "plant <b style='color:var(--red)'>failed</b>";
     $("#tautop").textContent = Number(d.tau).toFixed(2);
     $("#riskindex").textContent = Number(d.risk_index).toFixed(3);
     $("#plantstate").textContent = d.alive ? "alive · t " + num(d.t) : "failed";
-    initSliders(d);
+    if (d.model_ready && d.ranges && d.ranges.valve_pos && !S.slidersReady) {
+      initSliders(d);
+    } else if (!d.model_ready) {
+      $("#valve").disabled = true;
+      $("#pump").disabled = true;
+    }
     if (S.rec) renderRec(S.rec);
     if (S.graph) renderGraph();
+    if (!S.whatif) drawChart();
   }
 
   // ---------- graph ----------
@@ -705,18 +761,24 @@
     if (g.failed) {
       s.innerHTML = '<span class="bad">discovery failed</span>';
     } else {
-      s.innerHTML = `<b>${g.edges.length}</b> directed edges · precision <b>${g.precision.toFixed(2)}</b>` +
-        ` · recall <b>${g.recall.toFixed(2)}</b> · SHD <b>${g.shd_directed}</b>`;
+      const all = g.precision_all ?? g.precision;
+      s.innerHTML = `<b>${g.edges.length}</b> directed edges · ` +
+        `precision <b>${g.precision.toFixed(2)}</b> directed / <b>${all.toFixed(2)}</b> all · ` +
+        `recall <b>${g.recall.toFixed(2)}</b> · ` +
+        `SHD <b>${g.shd_directed}</b> directed / <b>${g.shd_all}</b> all`;
     }
     const note = $("#graphnote");
+    const warming = S.state ? S.state.warming : true;
     const confText = (g.confounded && g.confounded.length)
       ? `${g.confounded.map(p => p.slice().sort().map(disp).join(" ↔ ")).join("; ")}: ` +
         `<span class="conf">hidden shared cause (LPCMCI), not a cause of failure.</span>`
-      : `<span class="conf">no latent pair resolved.</span>`;
+      : `<span class="conf">${warming ? "latent contrast warming…" : "no latent pair resolved."}</span>`;
     let pathText;
     if (path.length) {
       const seq = [path[0].src, ...path.map(e => e.dst)];
       pathText = `<span class="hot">${seq.map(disp).join(" → ")}</span> · highlighted`;
+    } else if (S.rec && S.rec.warming) {
+      pathText = `intervention path warming…`;
     } else {
       pathText = S.rec && S.rec.status !== "RECOMMEND"
         ? `No actuator move.`
@@ -729,9 +791,33 @@
   function renderRec(rec) {
     S.rec = rec;
     const badge = $("#recstatus");
+    const panel = $("#recpanel");
+
+    if (rec.warming || rec.status === "WARMING") {
+      badge.textContent = "WARMING";
+      badge.className = "badge warming";
+      panel.classList.remove("hot");
+      $("#rechint").textContent = "learning parents · fitting · searching 31 setpoints";
+      $("#recaction").innerHTML =
+        '<span class="spinner"></span>Searching 31 setpoints on the learned model…';
+      for (const id of ["recmean", "recp95", "recconf", "reccost"]) {
+        $("#" + id).textContent = "—";
+      }
+      $("#recp95").className = "";
+      $("#baction").textContent = "Waiting for the model.";
+      $("#brisk").textContent = "—";
+      $("#brisk").className = "";
+      $("#bcost").textContent = "—";
+      $("#recnote").innerHTML = "<span>the page is live; the search is running</span>";
+      $("#recratio").textContent = "";
+      const waitBtn = $("#applybtn");
+      waitBtn.disabled = true;
+      waitBtn.textContent = "Waiting for the search…";
+      return;
+    }
+
     badge.textContent = rec.status;
     badge.className = "badge " + rec.status.toLowerCase();
-    const panel = $("#recpanel");
     panel.classList.toggle("hot", rec.status === "RECOMMEND");
     $("#rechint").textContent = `causal · k = 1 · τ ${Number(rec.tau).toFixed(2)} · accepted on p95`;
 
@@ -788,21 +874,25 @@
 
     const btn = $("#applybtn");
     btn.disabled = S.applyBusy || rec.status !== "RECOMMEND" || !act;
-    btn.textContent = rec.status === "RECOMMEND" ? "Apply to plant →" : "Nothing to apply";
+    btn.textContent = rec.status === "RECOMMEND" ? "Apply both to plant →" : "Nothing to apply";
   }
 
   // ---------- what-if ----------
   function initSliders(d) {
+    if (!d.ranges || !d.ranges.valve_pos || !d.ranges.pump_rpm) return;
     const base = d.actuators;
     for (const [id, name] of [["valve","valve_pos"],["pump","pump_rpm"]]) {
       const input = $("#"+id);
       const [lo, hi] = d.ranges[name];
+      if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) continue;
       input.min = lo;
       input.max = hi;
       input.step = name === "valve_pos" ? "any" : "1";
       input.value = base[name];
+      input.disabled = false;
       updateCtl(id, name);
     }
+    S.slidersReady = true;
   }
   function updateCtl(id, name) {
     const input = $("#"+id), out = $("#"+id+"val");
@@ -821,7 +911,7 @@
     S.whatifTimer = setTimeout(runWhatIf, 90);
   }
   async function runWhatIf() {
-    if (!S.state) return;
+    if (!S.state || !S.state.model_ready) return;
     if (S.whatifCtrl) S.whatifCtrl.abort();
     const ctrl = new AbortController();
     S.whatifCtrl = ctrl;
@@ -890,7 +980,9 @@
     if (!d) {
       const t = mk("text", {x:pad.l+plotW/2, y:pad.t+plotH/2, "text-anchor":"middle",
         "font-family":"var(--mono)", "font-size":9.5, fill:"var(--dim)"}, svg);
-      t.textContent = "prediction unavailable";
+      t.textContent = (S.state && !S.state.model_ready)
+        ? "waiting for the learned model"
+        : "prediction unavailable";
       return;
     }
 
@@ -921,6 +1013,22 @@
   }
 
   // ---------- apply ----------
+  function actionShort(action, base) {
+    if (!action) return "—";
+    const out = [];
+    for (const name of ["valve_pos", "pump_rpm"]) {
+      if (action[name] == null) continue;
+      const v = Number(action[name]);
+      const b = base ? Number(base[name]) : NaN;
+      const eps = name === "valve_pos" ? 0.05 : 0.5;
+      if (!Number.isFinite(b) || Math.abs(v-b) >= eps) {
+        out.push(`${name === "valve_pos" ? "valve" : "pump"} → ` +
+          `${name === "valve_pos" ? v.toFixed(1) : num(v)}`);
+      }
+    }
+    return out.length ? out.join(" · ") : "no change";
+  }
+
   async function applyNow() {
     if (!S.rec || S.rec.status !== "RECOMMEND" || S.applyBusy) return;
     S.applyBusy = true;
@@ -928,7 +1036,7 @@
     const first = $("#applyresult").hidden;
     if (first) {
       btn.disabled = true;
-      btn.textContent = "running 120 steps…";
+      btn.textContent = "running both clones…";
     } else {
       again.disabled = true;
       again.textContent = "running…";
@@ -940,25 +1048,41 @@
       });
       $("#applyrow").hidden = true;
       $("#applyresult").hidden = false;
-      $("#apred").textContent = pct(res.predicted_risk);
-      $("#ap95").textContent = `p95 ${pct(res.predicted_risk_p95)}`;
-      const real = $("#areal");
-      real.textContent = pct(res.realised_risk);
-      real.className = res.within_ceiling ? "good" : "bad";
-      const delta = (res.realised_risk - res.predicted_risk) * 100;
-      $("#adelta").textContent = `${delta >= 0 ? "+" : ""}${delta.toFixed(1)} pts vs predicted`;
-      $("#ahorizon").textContent = num(res.horizon_steps);
+      const base = S.state ? S.state.actuators : null;
+      $("#aact").textContent = actionShort(res.action, base);
+      $("#abact").textContent = actionShort(res.baseline_action, base);
+      const causal = $("#areal");
+      causal.textContent = res.realised_risk != null ? pct(res.realised_risk) : "—";
+      causal.className = (res.realised_risk != null && res.realised_risk <= res.tau)
+        ? "good" : "bad";
+      const baseline = $("#abreal");
+      baseline.textContent = res.baseline_realised_risk != null
+        ? pct(res.baseline_realised_risk) : "—";
+      baseline.className = (res.baseline_realised_risk != null &&
+                            res.baseline_realised_risk > res.tau) ? "bad" : "";
+      $("#acost").textContent = money(res.cost);
+      $("#abcost").textContent = money(res.baseline_cost);
+      $("#apred").textContent = res.predicted_risk != null ? pct(res.predicted_risk) : "—";
+      $("#abpred").textContent = res.baseline_predicted_risk != null
+        ? pct(res.baseline_predicted_risk) : "—";
+      $("#aratio").textContent = res.cost_ratio != null
+        ? `${res.cost_ratio.toFixed(0)}×` : "—";
       const flag = $("#aflag");
-      flag.textContent = res.within_ceiling ? "within τ" : "above τ";
-      flag.className = res.within_ceiling ? "ok" : "";
+      flag.textContent = res.within_ceiling === true ? "causal within τ"
+        : res.within_ceiling === false ? "causal above τ"
+        : (res.reason || "—");
+      flag.className = res.within_ceiling === true ? "ok" : "";
+      $("#ameta").textContent =
+        `oracle clones · ${num(res.horizon_steps)} steps · cached twin unchanged`;
       again.hidden = false;
       again.textContent = "again";
       noteOk("apply");
     } catch (err) {
       if (first) {
-        $("#applyhint").innerHTML = '<span class="err">apply failed — the last result is kept.</span> The oracle clone did not complete.';
+        $("#applyhint").innerHTML = '<span class="err">apply failed — the last result is kept.</span> The oracle clones did not complete.';
       } else {
         again.textContent = "retry";
+        $("#ameta").textContent = "apply failed — last result kept";
       }
       noteError("apply", err);
     } finally {
@@ -970,18 +1094,72 @@
 
   // ---------- boot ----------
   async function init() {
-    const tasks = [
-      api("/state").then(d => { renderState(d); noteOk("state"); }),
-      api("/graph").then(d => { S.graph = d; renderGraph(); noteOk("graph"); }),
-      api("/recommend", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"})
-        .then(d => { renderRec(d); renderGraph(); noteOk("recommend"); }),
-    ];
-    const results = await Promise.allSettled(tasks);
-    results.forEach((r, i) => {
-      if (r.status === "rejected") noteError(["state","graph","recommend"][i], r.reason);
-    });
-    if (S.state && !S.whatif) runWhatIf();
-    else if (S.state && S.whatif) renderWhatIf();
+    const [s, g] = await Promise.allSettled([api("/state"), api("/graph")]);
+    if (s.status === "fulfilled") { renderState(s.value); noteOk("state"); }
+    else noteError("state", s.reason);
+    if (g.status === "fulfilled") {
+      S.graph = g.value;
+      renderGraph();
+      noteOk("graph");
+    } else noteError("graph", g.reason);
+
+    try {
+      const rec = await api("/recommend", {
+        method:"POST", headers:{"Content-Type":"application/json"}, body:"{}",
+      });
+      renderRec(rec);
+      if (S.graph) renderGraph();
+      noteOk("recommend");
+    } catch (err) { noteError("recommend", err); }
+
+    if (!S.state) return;
+    if (S.state.warming || S.state.recommending || (S.rec && S.rec.warming)) {
+      beginWarmPoll();
+    } else {
+      if (S.state.model_ready && !S.slidersReady) initSliders(S.state);
+      if (S.state.model_ready) runWhatIf();
+    }
+  }
+
+  function beginWarmPoll() {
+    S.pollDeadline = Date.now() + 120000;
+    const tick = async () => {
+      if (Date.now() > S.pollDeadline) {
+        noteError("warm", new Error("warm timeout"));
+        return;
+      }
+      try {
+        const d = await api("/state");
+        renderState(d);
+        noteOk("state");
+        if (d.model_ready && !S.graphFresh) {
+          try {
+            S.graph = await api("/graph");
+            S.graphFresh = true;
+            renderGraph();
+            noteOk("graph");
+          } catch (err) { noteError("graph", err); }
+        }
+        if (d.model_ready && !S.slidersReady) initSliders(d);
+        if (d.model_ready && !S.whatif) runWhatIf();
+        if (!d.warming && !d.recommending) {
+          try {
+            const rec = await api("/recommend", {
+              method:"POST", headers:{"Content-Type":"application/json"}, body:"{}",
+            });
+            renderRec(rec);
+            if (S.graph) renderGraph();
+            noteOk("recommend");
+          } catch (err) { noteError("recommend", err); }
+          if (S.state && S.state.model_ready && !S.whatif) runWhatIf();
+          return;
+        }
+      } catch (err) {
+        noteError("state", err);
+      }
+      S.pollTimer = setTimeout(tick, 1200);
+    };
+    S.pollTimer = setTimeout(tick, 700);
   }
 
   $("#valve").addEventListener("input", () => { updateCtl("valve","valve_pos"); scheduleWhatIf(); });
