@@ -46,6 +46,8 @@ The search reads the fitted model and the last observed row, never the simulator
 ## What this does not do
 
 - **The plant was rebuilt to be discoverable:** every edge is lagged, the risk index is linear, and the latent is white. `precision 1.00` is partly a property of that design, not of the method alone.
+- **The confounder changes the graph, not the recommendation.** `vibration ↔ risk_index` is contemporaneous (lag 0), and the structural model consumes only lagged recovered edges, so PCMCI+ and LPCMCI produce an identical model and an identical action. Exposing the latent is a discovery result that a judge can verify; it does not alter the decision. Claiming otherwise would be false.
+- **The baseline is not a straw man on outcome.** A lag-aware VAR with no graph restriction would likely do at least as well on realised risk; what it cannot do is certify in advance. The comparison that matters is certification rate and cost, not "correlation picks the wrong lever".
 - **The baseline usually wins on realised risk.** Across 20 fit seeds the correlation-only model reaches a lower realised risk on 18 of 20 — brute force works. What it cannot do is certify in advance: its action is certifiable on 8 of 20 seeds against our 14, at 4.5× the cost. The certified-vs-uncertified contrast the demo shows holds on 6 of 20 seeds, so it is reported as a rate, not a property.
 - **AC-8 is a minority case.** The specific seed the UI serves (27) was chosen because it exhibits the contrast; 30% of seeds do.
 - **AC-7 fails as a point-prediction metric:** Δrisk relative error reaches 0.41, and the model is optimistic by ≈0.05. The system accepts an action on its p95 rather than pretending the point forecast is accurate.
