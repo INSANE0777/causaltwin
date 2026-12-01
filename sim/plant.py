@@ -92,7 +92,10 @@ MAINT_AR = _shorter_memory((0.98, 0.02), 0.0)
 CLOG_AR = _shorter_memory((0.95, 0.0087), 0.85)
 VALVE_DITHER = _shorter_memory((0.9, 1.2), 0.85)
 PUMP_DITHER = _shorter_memory((0.9, 15.0), 0.85)
-# excitation stays inside a band a real operator would tolerate
+# excitation stays inside a band a real operator would tolerate. The bound is a
+# guard, not the driver: the AR innovation sets the wander, so the fitted range
+# is roughly centre +/- 3 stationary sd. The optimiser is restricted to that
+# range rather than extrapolating beyond it.
 VALVE_DITHER_BOUND = 20.0
 PUMP_DITHER_BOUND = 200.0
 
