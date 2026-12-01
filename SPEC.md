@@ -53,7 +53,9 @@ observed row and a fitted model.
 
 ### 2.1 Binding algorithm decisions
 
-- **Discovery is LPCMCI.** PCMCI+ runs alongside as the causal-sufficiency baseline.
+- **Discovery is PCMCI+.** Every plant edge is lagged (no contemporaneous truth), so PCMCI+
+  needs no contemporaneous orientation; it is primary and LPCMCI runs alongside as the
+  latent-confounder contrast. Both are scored against `GT_EDGES` (see `docs/spike-lpcmci.md`).
 - **`vibration` is not a cause of failure.** It is a symptom of the hidden `maint_age`, which
   drives both vibration and risk. This is the confounder the demo exists to expose. Verified
   defect in v1: the risk equation contained a direct `vibration` term, which made the "false
@@ -75,7 +77,7 @@ observed row and a fitted model.
 | AC-2 | The clog fault reaches failure | `simulate(600)` → `risk[-1] ≥ 0.85`, `failure_step` set |
 | AC-3 | Valve is the effective control | valve→100 at t=300 → risk drops ≥ 0.30 |
 | AC-4 | Pump is dominated | pump→2400 improves ≥ 0.15 less than valve **and** costs ≥ 5× more |
-| AC-5 | Discovery recovers the truth | LPCMCI on stationary excited data → precision & recall ≥ 0.80 |
+| AC-5 | Discovery recovers the truth | PCMCI+ (primary) on stationary excited data, `simulate(4000, fault_rate=0, drift=False, excite=True)` → precision & recall ≥ 0.80 |
 | AC-6 | The confounder is exposed | the methods differ on `vibration`: LPCMCI marks it confounded, PCMCI+ admits it as a parent. Report the actual table; do not hard-code the PCMCI+ outcome |
 | AC-7 | Predictions are honest | \|predicted − realised Δrisk\| / realised ≤ 0.25 on the learned model vs the oracle |
 | AC-8 | The naive baseline fails | correlation-only recommendation has worse realised risk than the causal one, at any cost |

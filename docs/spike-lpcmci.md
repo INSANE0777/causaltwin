@@ -78,3 +78,36 @@ PCMCI+). Determinism holds: a second run on the same rows returned an identical 
 both below the 0.80 threshold in AC-5. Speed is not the problem (18.5 s < 120 s);
 recovery quality is. Per the plan, do not lower the threshold: the fallback is FCI
 via `causal-learn`, or a plant/trace change that restores signal, reported honestly.
+
+## Results — plant v4 (all observable edges lagged)
+
+The v3 numbers measured an unanswerable question. Sixteen of the eighteen truth edges
+were contemporaneous, and a direction that exists only inside one time step cannot be
+recovered by any CI-based method; the sigmoid outcome also violated ParCorr's
+linear-Gaussian assumption, and `maint_age` at AR(1) φ = 0.98 cut the effective sample
+size to roughly 80. v4 changes the plant, not the threshold: every observable parent is
+read at t−1 or t−2, the outcome is the linear `risk_index` (`failure_risk` stays as the
+sigmoid display channel), all φ ≤ 0.85, and every true edge is required to clear a 0.10
+partial-correlation floor (`tests/test_identifiability.py`).
+
+Trace: `simulate(4000, fault_rate=0.0, drift=False, excite=True)`, 12 observed variables,
+`tau_min=0`, `tau_max=2` (the plant's maximum transport delay), `pc_alpha=0.05`.
+
+| Method | Precision | Recall | F1 | SHD | Runtime | Role |
+|---|---|---|---|---|---|---|
+| PCMCI+ | **1.000** | **1.000** | **1.000** | **0** | 0.9 s | primary |
+| LPCMCI | 0.889 | 1.000 | 0.941 | 2 | 4.1 s | confounder contrast |
+
+**Gate: PASS.** PCMCI+ is promoted to primary per SPEC risk 1 ("fall back to PCMCI+ and
+say so"): with no contemporaneous edges to orient, its causal-sufficiency assumption costs
+nothing here, and the same run is 4.5× faster than LPCMCI. AC-5 now refers to PCMCI+.
+The two LPCMCI extras are `compressor_duty → filter_clog@0` and `filter_clog → vibration@1`.
+
+AC-6 reports the actual outcome: LPCMCI returns the pair `(vibration, risk_index)` as
+bidirected (`<->`) at lag 0, i.e. it exposes the latent `maint_age`; PCMCI+ leaves the pair
+unresolved (`x-x`) and does not admit a directed edge. The contrast depends on the latent
+shock being memoryless: at φ = 0.85 LPCMCI orients the pair as directed at both lags 0 and
+1, because a persistent confounder leaves a *directed* lagged proxy (`vibration@t−1 →
+risk@t`) in the observed projection. That is why `MAINT_AR` has φ = 0 with the stationary
+variance preserved; the slow drift ramp still ages the plant in the demo trace.
+

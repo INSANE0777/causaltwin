@@ -1,8 +1,14 @@
-"""Causal discovery: LPCMCI (latent confounders) with PCMCI+ baseline.
+"""Causal discovery: PCMCI+ (primary) with LPCMCI for the confounder contrast.
 
-The plant's rows also carry the hidden `maint_age` state for debugging; it is
-never a sensor channel and is stripped before discovery. `tau` in tigramite is
-exactly the ground truth's `lag n = t-n -> t` (proved in test_lag_convention).
+The plant's transport delay is at most 2 steps, so `tau_max = 2`: searching a
+third lag only adds multiple-testing load (SPEC risk 2). `tau_min = 0` is kept
+so LPCMCI can still express a bidirected contemporaneous pair — the hidden
+`maint_age` confounds `vibration` and `risk_index` at the same step.
+
+The plant's rows also carry the hidden `maint_age` state and the display-only
+`failure_risk`; neither is a sensor channel and both are stripped before
+discovery. `tau` in tigramite is exactly the ground truth's `lag n = t-n -> t`
+(proved in test_lag_convention).
 """
 
 from __future__ import annotations
@@ -15,9 +21,9 @@ from tigramite.independence_tests.parcorr import ParCorr
 from tigramite.lpcmci import LPCMCI
 from tigramite.pcmci import PCMCI
 
-from sim.plant import HIDDEN
+from sim.plant import DISPLAY_ONLY, HIDDEN
 
-TAU_MAX = 3
+TAU_MAX = 2
 PC_ALPHA = 0.05
 
 
@@ -32,7 +38,7 @@ class GraphResult:
 
 
 def _series(rows: list[dict[str, float]]) -> tuple[list[str], np.ndarray]:
-    names = [k for k in rows[0] if k not in HIDDEN]
+    names = [k for k in rows[0] if k not in HIDDEN and k not in DISPLAY_ONLY]
     return names, np.asarray([[r[v] for v in names] for r in rows], dtype=float)
 
 
@@ -62,7 +68,7 @@ def _extract(graph: np.ndarray, names: list[str]) -> tuple[list[tuple[str, str, 
     return sorted(edges), sorted(confounded)
 
 
-def run(rows: list[dict[str, float]], method: str = "lpcmci") -> GraphResult:
+def run(rows: list[dict[str, float]], method: str = "pcmci") -> GraphResult:
     if method not in ("lpcmci", "pcmci"):
         raise ValueError(f"unknown method {method!r}; use 'lpcmci' or 'pcmci'")
     names, data = _series(rows)

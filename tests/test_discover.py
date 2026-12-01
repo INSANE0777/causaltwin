@@ -7,7 +7,7 @@ from core.discover import run, score, windowed
 
 @pytest.fixture(scope="module")
 def stationary_rows():
-    _, rows, _ = simulate(2000, fault_rate=0.0, drift=False, excite=True)
+    _, rows, _ = simulate(4000, fault_rate=0.0, drift=False, excite=True)
     return rows
 
 
@@ -28,20 +28,22 @@ def test_lag_convention():
 
 
 def test_recovers_truth(stationary_rows):  # AC-5
-    r = score(run(stationary_rows, "lpcmci"), GT_EDGES)
+    r = score(run(stationary_rows, "pcmci"), GT_EDGES)
     assert r.precision >= 0.80 and r.recall >= 0.80, (
         f"precision={r.precision:.3f} recall={r.recall:.3f} shd={r.shd}")
 
 
-def test_methods_differ_on_vibration(stationary_rows):  # AC-6, report-only
+def test_methods_differ_on_vibration(stationary_rows):  # AC-6
     naive = run(stationary_rows, "pcmci")
     causal = run(stationary_rows, "lpcmci")
-    assert (("vibration", "failure_risk", 0) in naive.edges) != (
-        ("vibration", "failure_risk", 0) in causal.edges
-    ), (
-        f"pcmci={('vibration', 'failure_risk', 0) in naive.edges} "
-        f"lpcmci={('vibration', 'failure_risk', 0) in causal.edges} "
-        f"confounded={('vibration', 'failure_risk') in causal.confounded}")
+    pair = ("risk_index", "vibration")
+    assert pair in causal.confounded, (
+        f"lpcmci did not expose the latent confounder; confounded={causal.confounded}")
+    assert ("vibration", "risk_index", 0) not in causal.edges, (
+        "a bidirected pair must not also be claimed as a directed edge")
+    # PCMCI+ assumes causal sufficiency: it has no representation for a
+    # confounder, and the reported table records whether it admitted the edge.
+    assert not naive.confounded
 
 
 def test_windowed_graph_changes():  # AC-11
