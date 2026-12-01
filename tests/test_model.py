@@ -96,6 +96,23 @@ def test_model_keeps_state_during_rollout(recovered):
         f"training mean {mean:.3f}")
 
 
+def test_model_generalises_to_a_held_out_fault_trajectory(recovered):
+    # Fit the parameters on seed 21, then evaluate on seed 7: the graph is
+    # recovered, the fault ramp and the noise are not shared.
+    _, fit_rows, _ = simulate(600, fault_rate=0.0016, drift=True, excite=True,
+                              seed=21)
+    m = fit(fit_rows, recovered)
+    _, state, _ = simulate(300)                 # seed 7, held out
+    last = state[-1]
+    predicted = rollout(m, last, {}, 120)[-1]["failure_risk"]
+    realised = simulate(420)[1][-1]["failure_risk"]
+
+    error = abs(predicted - realised) / realised
+    assert error < 0.25, (
+        f"held-out no-action level off by {error:.3f}: "
+        f"predicted {predicted:.4f}, realised {realised:.4f}")
+
+
 def test_model_never_imports_the_oracle():
     src = (Path(__file__).resolve().parents[1] / "core" / "model.py").read_text(
         encoding="utf-8")
