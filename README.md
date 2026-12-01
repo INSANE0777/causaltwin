@@ -4,7 +4,9 @@
 
 A causal digital twin that finds the cheapest change which stops a machine failing — and proves it by applying it.
 
-> recommended a ₹10.0 valve change; predicted 11.3% failure risk (p95 25.8%, ceiling 30%), realised 10.2%. The correlation-only model spent ₹45 driving the valve to 100 — an action it could not certify in advance.
+> **Across 20 fit seeds: recommends a ₹10.0 valve change on 14, abstains on 6, and every recommendation it issues clears the 30% ceiling on the plant.** The correlation-only model spends ₹45 for an action certifiable on only 8 of 20.
+>
+> *One instance: predicted 11.3% (p95 25.8%), realised 10.2%. The contrast is certified-vs-uncertified — it holds on 6 of 20 seeds, so the README reports the rate rather than the best case.*
 
 ```bash
 uv run uvicorn app.api:app --port 8010
@@ -39,13 +41,15 @@ The search reads the fitted model and the last observed row, never the simulator
 | **Ground truth.** 16 of the 16 observable edges recovered, 0 false directed claims. SHD 0 directed / 3 all. Precision 1.00 directed / 0.84 all. Recall 1.00. | `core/discover.py` scores the graph against `GT_EDGES`, the simulator's declared 18-edge graph over 12 observed variables and 1 latent confounder. `tests/test_discover.py::test_recovers_truth` fails below precision or recall 0.80. The 3 in the all-edge SHD are unresolved links, not invented edges. |
 | **Held-out prediction.** Δrisk relative error 0.019–0.410 at 120 steps across 5 fit seeds. The model is optimistic by ≈0.05. | The graph is recovered once on the seed-7 stationary trace; parameters are fitted on seeds 21–25 and evaluated at seed 7, step 300. The per-seed table is `docs/spike-lpcmci.md` §AC-7. |
 | **Realised vs predicted.** 11.3% predicted (p95 25.8%), 10.2% realised after 120 steps, for ₹10.0. | `POST /apply` steps a deep copy of the cached plant for 120 steps with the valve pinned and returns `predicted_risk`, `predicted_risk_p95` and `realised_risk` in one response. `tests/test_api.py` covers the endpoint. |
-| **Baseline comparison.** Correlation-only opens the valve to 100 for ₹45.0 — 4.5× the cost — predicting 11.6% with p95 30.3%, above the ceiling, so it is *not certified*. It realises 0.006% by brute force, and could not have promised it. | The same `/apply` response runs the baseline on a second clone and returns `baseline_realised_risk`, `baseline_predicted_risk_p95` and `cost_ratio`. The baseline is the argmin over the same candidate set of an unrestricted regression of risk on all observed variables (`core/optimize.py::_correlation_action`). |
+| **Baseline comparison.** Correlation-only opens the valve to 100 for ₹45.0 — 4.5× the cost — predicting 11.6% with p95 30.3%, above the ceiling, so it is *not certified*. It realises 0.006% by brute force, and could not have promised it. **Across 20 fit seeds:** our action is certified on 14, the baseline's on 8. | The same `/apply` response runs the baseline on a second clone and returns `baseline_realised_risk`, `baseline_predicted_risk_p95` and `cost_ratio`. The baseline is the argmin over the same candidate set of an unrestricted regression of risk on all observed variables (`core/optimize.py::_correlation_action`). The 20-seed table is `scripts/measure_ac8.py`. |
 
 ## What this does not do
 
 - **The plant was rebuilt to be discoverable:** every edge is lagged, the risk index is linear, and the latent is white. `precision 1.00` is partly a property of that design, not of the method alone.
+- **The baseline usually wins on realised risk.** Across 20 fit seeds the correlation-only model reaches a lower realised risk on 18 of 20 — brute force works. What it cannot do is certify in advance: its action is certifiable on 8 of 20 seeds against our 14, at 4.5× the cost. The certified-vs-uncertified contrast the demo shows holds on 6 of 20 seeds, so it is reported as a rate, not a property.
+- **AC-8 is a minority case.** The specific seed the UI serves (27) was chosen because it exhibits the contrast; 30% of seeds do.
 - **AC-7 fails as a point-prediction metric:** Δrisk relative error reaches 0.41, and the model is optimistic by ≈0.05. The system accepts an action on its p95 rather than pretending the point forecast is accurate.
-- **Two of five fit seeds abstain**, because the rule cannot certify the action at 95% confidence even though acting would have been safe on both. The rule prefers a certified action to a cheaper or more effective one.
+- **Six of twenty fit seeds abstain**, because the rule cannot certify an action at 95% confidence even where acting would have been safe. The rule prefers a certified action to a cheaper or more effective one.
 - **The countdown is a model forecast, not an oracle read:** median 5:08 against a true 3:15, and 13 of 50 runs never cross within 10 minutes. The UI labels it "not an oracle read".
 - **LPCMCI is marked experimental** in tigramite's own documentation. It is used only as the latent-confounder contrast; PCMCI+ is primary.
 - **The confounder is white noise by construction.** A persistent latent puts a directed lagged proxy into the observed projection that no latent-aware method can distinguish from a cause, so the confounding demo holds for a memoryless latent only.
