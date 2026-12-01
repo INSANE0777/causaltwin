@@ -133,3 +133,31 @@ AC-11: on `simulate(2400, fault_rate=0.0016, drift=True, excite=True)`, the decl
 0.326 in the last (relative change 0.55), so the windowed graph reports a real strength
 change rather than a changed edge set.
 
+## AC-7 — held-out seed distribution
+
+Task 4's protocol, held out across five parameter seeds: the graph is recovered once by
+PCMCI+ on the stationary seed-7 trace (`simulate(3000, fault_rate=0.0, drift=False,
+excite=True)`); the parameters are fitted on a fault-excited trace
+(`simulate(600, fault_rate=0.0016, drift=True, excite=True, seed=21+i)`) and evaluated on
+seed 7 at step 300, over the 120-step horizon (t = 300 → 420). "Predicted" is the
+`rollout` point estimate — the same estimator as `tests/test_model.py`. The recommendation
+reports the `ensemble` mean, which also passes the no-action level but compresses Δrisk
+(seed 21: 0.142 predicted vs 0.211 realised), so it is not the number used for AC-7. The
+action is the cost-aware minimum from `search(..., tau=0.30)`; it is a valve move on every
+seed, with the pump held at 2100 rpm.
+
+| fit seed | valve | no-action pred | no-action realised | rel. error | Δrisk pred | Δrisk realised | rel. error |
+|---|---|---|---|---|---|---|---|
+| 21 | 59.19 | 0.4415 | 0.4968 | 0.112 | 0.1954 | 0.2112 | 0.075 |
+| 22 | 58.32 | 0.4365 | 0.4968 | 0.122 | 0.1601 | 0.1714 | 0.066 |
+| 23 | 59.26 | 0.4698 | 0.4968 | 0.054 | 0.2093 | 0.2144 | 0.024 |
+| 24 | 58.19 | 0.3981 | 0.4968 | 0.199 | 0.1477 | 0.1651 | 0.106 |
+| 25 | 58.98 | 0.4548 | 0.4968 | 0.085 | 0.1945 | 0.2017 | 0.036 |
+| **min / median / max** | | | | **0.054 / 0.112 / 0.199** | | | **0.024 / 0.066 / 0.106** |
+
+**Gate: PASS.** Both distributions are entirely below the 0.25 threshold; the worst seed
+is 0.199 on the no-action level and 0.106 on Δrisk. The recommendation clears τ = 0.30 in
+prediction on all five; the realised risk after the action is 0.282–0.332, so two seeds
+land marginally above τ at this horizon. The level prediction is honest, the guarantee is
+not absolute — the same limitation the ensemble interval is there to show.
+
