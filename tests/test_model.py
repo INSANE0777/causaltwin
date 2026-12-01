@@ -1,0 +1,87 @@
+from pathlib import Path
+
+import pytest
+
+from sim.plant import simulate
+from core.discover import GraphResult, run
+from core.model import ensemble, fit, rollout
+
+
+@pytest.fixture(scope="module")
+def stationary_rows():
+    _, rows, _ = simulate(3000, fault_rate=0.0, drift=False, excite=True)
+    return rows
+
+
+@pytest.fixture(scope="module")
+def recovered(stationary_rows):
+    return run(stationary_rows, "pcmci")
+
+
+def test_fit_uses_only_recovered_parents(stationary_rows):
+    g = GraphResult(edges=[("coolant_flow", "supply_temp", 1)])
+    m = fit(stationary_rows, g)
+    assert m.parents["supply_temp"] == [("coolant_flow", 1)]
+    # The true plant has ambient_temp and load as parents; the recovered graph
+    # does not, so the model must not invent them.
+    assert "ambient_temp" not in m.parents and "load" not in m.parents
+
+
+def test_fit_records_the_training_range(stationary_rows, recovered):
+    m = fit(stationary_rows, recovered)
+    assert m.range["valve_pos"] == (
+        min(r["valve_pos"] for r in stationary_rows),
+        max(r["valve_pos"] for r in stationary_rows),
+    )
+
+
+def test_rollout_pins_the_actuator(stationary_rows, recovered):
+    # Give the valve an equation it would otherwise follow, so this proves
+    # do() overrides the structural equation rather than merely adding a pin.
+    g = GraphResult(edges=list(recovered.edges) + [("pump_rpm", "valve_pos", 1)])
+    m = fit(stationary_rows, g)
+    assert m.parents["valve_pos"] == [("pump_rpm", 1)]
+    last = stationary_rows[-1]
+
+    high = rollout(m, last, {"valve_pos": 100.0}, 60)
+    low = rollout(m, last, {"valve_pos": 60.0}, 60)
+    assert all(r["valve_pos"] == 100.0 for r in high)
+    assert all(r["valve_pos"] == 60.0 for r in low)
+    assert high[-1]["valve_pos"] == 100.0 and low[-1]["valve_pos"] == 60.0
+
+
+def test_rollout_reproduces_the_oracle_roughly(stationary_rows, recovered):  # AC-7 shape
+    m = fit(stationary_rows, recovered)
+    last = stationary_rows[-1]
+    predicted = rollout(m, last, {}, 120)[-1]["risk_index"]
+
+    # Same seed and parameters: the first 3000 rows are identical, so these are
+    # the 120 oracle steps that follow `last`.
+    _, continued, _ = simulate(3120, fault_rate=0.0, drift=False, excite=True)
+    realised = continued[-1]["risk_index"]
+
+    error = abs(predicted - realised) / abs(realised)
+    assert error < 0.35, (
+        f"relative error {error:.3f}: predicted {predicted:.3f}, "
+        f"realised {realised:.3f}")
+
+
+def test_ensemble_widens_outside_fitted_range(stationary_rows, recovered):
+    m = fit(stationary_rows, recovered)
+    last = stationary_rows[-1]
+    lo, hi = m.range["valve_pos"]
+    inside = (lo + hi) / 2.0
+    far = hi + 5.0 * (hi - lo)
+
+    _, (in_lo, in_hi) = ensemble(m, last, {"valve_pos": inside}, 60, seed=0)
+    _, (far_lo, far_hi) = ensemble(m, last, {"valve_pos": far}, 60, seed=0)
+    assert (far_hi - far_lo) > (in_hi - in_lo), (
+        f"interval did not widen: in [{in_lo:.4f}, {in_hi:.4f}] "
+        f"far [{far_lo:.4f}, {far_hi:.4f}]")
+
+
+def test_model_never_imports_the_oracle():
+    src = (Path(__file__).resolve().parents[1] / "core" / "model.py").read_text(
+        encoding="utf-8")
+    assert "sim.plant" not in src and "import sim" not in src
+    assert "GT_EDGES" not in src
