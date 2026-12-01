@@ -8,13 +8,18 @@ being asserted.
 System: a chilled-water cooling loop serving a compute hall.
 Controllable: pump_rpm, valve_pos. Automatic: compressor_duty.
 Hidden confounder: maint_age -> vibration AND failure_risk. This is what
-makes vibration look causal to a naive model when it is mostly a symptom.
+makes vibration look causal to a naive model when it is a symptom.
 
 Intended economics (asserted by selftest):
   * opening the valve is the cheap, effective intervention
   * raising pump speed is the intuitive one, and it barely helps, because
-    the extra vibration eats the cooling gain
+    the extra pressure it creates eats the cooling gain
   * a plant manager who chases vibration wastes the maintenance window
+
+v3: vibration no longer enters the risk equation (it is a pure symptom of
+maint_age); failure_risk is noisy and z-scored against calib.json; the
+`drift` flag separates the stationary discovery trace from the degrading
+demo trace; `excite` dithers both actuators so their edges are learnable.
 """
 
 from __future__ import annotations
@@ -24,21 +29,65 @@ import math
 import random
 import sys
 from dataclasses import dataclass
+from pathlib import Path
+
+from sim.calibrate import zscore
 
 FAIL_THRESHOLD = 0.90
+RISK_NOMINAL = 0.03
 NOMINAL = {
     "ambient_temp": 22.0, "load": 55.0, "pump_rpm": 2100.0,
     "valve_pos": 55.0, "coolant_flow": 0.733, "supply_temp": 22.40,
     "pressure": 4.70, "vibration": 1.29, "compressor_duty": 0.97,
-    "power_draw": 14.4, "filter_clog": 0.15, "failure_risk": 0.05,
+    "power_draw": 14.4, "filter_clog": 0.15, "failure_risk": 0.03,
     "maint_age": 0.30,
 }
+
+# Risk index weights, in logit units per nominal standard deviation (per unit
+# for the dimensionless maint_age). Pressure is the mechanical failure channel
+# and the one the clog fault moves outside its normal band; supply temperature
+# is a weaker thermal term so ordinary weather swings are not alarms.
+W_SUPPLY = 0.4
+W_PRESSURE = 0.5
+W_MAINT = 1.5
+
+# stationary AR(1) drivers: (phi, innovation sd)
+AMBIENT_AR = (0.9, 0.3)      # 0.2 Hz channel
+LOAD_AR = (0.9, 1.0)
+MAINT_AR = (0.98, 0.02)
+CLOG_AR = (0.95, 0.0087)
+VALVE_DITHER = (0.9, 1.2)
+PUMP_DITHER = (0.9, 15.0)
+
+_CALIB_PATH = Path(__file__).resolve().parents[1] / "calib.json"
+
+
+def _load_calib() -> dict[str, dict[str, float]]:
+    try:
+        return json.loads(_CALIB_PATH.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        # Bootstrap so the module imports before the first calibrate() run;
+        # calibrate() writes the real file.
+        return {v: {"mean": NOMINAL[v], "std": 1.0} for v in ("supply_temp", "pressure")}
+
+
+CALIB = _load_calib()
+
+# B0 places the nominal operating point at exactly RISK_NOMINAL: the two
+# sensor terms are centred by the calibration means, the raw maint_age term
+# by its nominal value.
+B0 = math.log(RISK_NOMINAL / (1.0 - RISK_NOMINAL)) - (
+    W_SUPPLY * zscore(NOMINAL["supply_temp"], CALIB["supply_temp"])
+    + W_PRESSURE * zscore(NOMINAL["pressure"], CALIB["pressure"])
+    + W_MAINT * NOMINAL["maint_age"]
+)
 
 # ---------------------------------------------------------------------------
 # Ground truth: (src, dst, lag, nominal marginal coef).
 # lag 0 = same step, lag n = t-n -> t. Coefs are marginal at NOMINAL and are
 # recorded for documentation and sign-checking; SHD scoring uses existence.
 # `kind` marks multiplicative relations, whose coef is not additive.
+# Risk coefficients are on the logit scale, per nominal standard deviation.
 # ---------------------------------------------------------------------------
 GT_EDGES: list[tuple[str, str, int, float]] = [
     # exogenous -> process
@@ -48,8 +97,8 @@ GT_EDGES: list[tuple[str, str, int, float]] = [
     ("filter_clog", "pressure", 0, +1.20),
     # actuators -> process (transport lag)
     ("pump_rpm", "coolant_flow", 2, +0.55),         # multiplicative gain
-    ("valve_pos", "coolant_flow", 1, +0.0065),      # multiplicative gain
-    ("valve_pos", "pressure", 0, -0.03),
+    ("valve_pos", "coolant_flow", 1, +0.0068),      # multiplicative gain
+    ("valve_pos", "pressure", 0, -0.019),
     ("pump_rpm", "vibration", 1, +0.0004),
     # process -> process
     ("coolant_flow", "supply_temp", 0, -6.00),
@@ -60,11 +109,10 @@ GT_EDGES: list[tuple[str, str, int, float]] = [
     ("pump_rpm", "power_draw", 0, +0.0006),
     # hidden confounder: drives both a symptom and the outcome
     ("maint_age", "vibration", 0, +1.50),
-    ("maint_age", "failure_risk", 0, +2.50),
-    # outcome
-    ("supply_temp", "failure_risk", 0, +1.90),
-    ("pressure", "failure_risk", 0, +2.00),
-    ("vibration", "failure_risk", 0, +1.60),
+    ("maint_age", "failure_risk", 0, W_MAINT),
+    # outcome (vibration is deliberately absent)
+    ("supply_temp", "failure_risk", 0, W_SUPPLY / CALIB["supply_temp"]["std"]),
+    ("pressure", "failure_risk", 0, W_PRESSURE / CALIB["pressure"]["std"]),
 ]
 
 HIDDEN = {"maint_age"}
@@ -95,10 +143,24 @@ def _sigmoid(z: float) -> float:
     return e / (1.0 + e)
 
 
+def _ar_start(centre: float, ar: tuple[float, float], rng: random.Random) -> float:
+    """Draw from the AR(1)'s stationary distribution so there is no warm-up."""
+    phi, sd = ar
+    return centre + rng.gauss(0.0, sd / math.sqrt(1.0 - phi * phi))
+
+
+def _ar_step(prev: float, centre: float, ar: tuple[float, float],
+             rng: random.Random) -> float:
+    phi, sd = ar
+    return centre + phi * (prev - centre) + rng.gauss(0.0, sd)
+
+
 @dataclass
 class Plant:
     seed: int = 7
     noise: float = 0.01
+    drift: bool = True
+    excite: bool = False
 
     def __post_init__(self) -> None:
         self.rng = random.Random(self.seed)
@@ -107,10 +169,27 @@ class Plant:
         self.failure_step: int | None = None
         self.hist: list[dict[str, float]] = []
         self.fixed: dict[str, float] = {}   # do()-style pinned actuators
+        self.events: list[dict] = []
+        # every AR driver starts in its stationary distribution: no warm-up
+        self.ambient = _ar_start(NOMINAL["ambient_temp"], AMBIENT_AR, self.rng)
+        self.load = _ar_start(NOMINAL["load"], LOAD_AR, self.rng)
+        # degradation = monotone drift + zero-mean process noise, so drift=False
+        # is stationary while drift=True still ages the plant.
+        self.maint_drift = 0.0
+        self.maint_noise = _ar_start(0.0, MAINT_AR, self.rng)
+        self.clog_drift = 0.0
+        self.clog_noise = _ar_start(0.0, CLOG_AR, self.rng)
 
     def _lag(self, var: str, k: int) -> float:
         idx = len(self.hist) - k
         return self.hist[idx][var] if idx >= 0 else NOMINAL[var]
+
+    def _dither(self, prev: float, centre: float, ar: tuple[float, float],
+                bound: float) -> float:
+        """Bounded, mean-reverting walk: the loop returns an actuator to setpoint."""
+        phi, sd = ar
+        return _clamp(centre + phi * (prev - centre) + self.rng.gauss(0.0, sd),
+                      centre - bound, centre + bound)
 
     def step(self, action: dict[str, float] | None = None,
              fault: dict[str, float] | None = None) -> dict[str, float]:
@@ -118,23 +197,46 @@ class Plant:
         fault = fault or {}
         prev = self.hist[-1] if self.hist else NOMINAL
         n = self.noise
+        self.t += 1
 
         def jitter(scale: float = 1.0) -> float:
             return self.rng.gauss(0.0, n * scale)
 
         s: dict[str, float] = {}
 
-        # exogenous
-        s["ambient_temp"] = 22.0 + 6.0 * math.sin(2 * math.pi * self.t / 3600.0) + jitter(3)
-        s["load"] = _clamp(55.0 + 25.0 * math.sin(2 * math.pi * self.t / 900.0) + jitter(20), 10, 100)
-        s["maint_age"] = _clamp(prev["maint_age"] + 0.00004, 0, 1)
+        # exogenous: ambient is a 0.2 Hz channel, load is 1 Hz
+        if (self.t - 1) % 5 == 0:
+            self.ambient = _clamp(
+                _ar_step(self.ambient, 22.0, AMBIENT_AR, self.rng), 10, 40)
+        s["ambient_temp"] = self.ambient
+        self.load = _clamp(_ar_step(self.load, 55.0, LOAD_AR, self.rng), 10, 100)
+        s["load"] = self.load
 
-        # slowly clogging filter, plus optional injected clog fault
-        s["filter_clog"] = _clamp(prev["filter_clog"] + 0.00006 + fault.get("clog", 0.0), 0, 0.98)
+        # slow degradation, plus optional injected clog fault
+        self.maint_drift += 0.00004 if self.drift else 0.0
+        self.maint_noise = _ar_step(self.maint_noise, 0.0, MAINT_AR, self.rng)
+        s["maint_age"] = _clamp(NOMINAL["maint_age"] + self.maint_drift + self.maint_noise, 0, 1)
 
-        # actuators: a pinned (intervened) value beats a requested action
-        s["pump_rpm"] = self.fixed.get("pump_rpm", action.get("pump_rpm", prev["pump_rpm"]))
-        s["valve_pos"] = self.fixed.get("valve_pos", _clamp(action.get("valve_pos", prev["valve_pos"]), 0, 100))
+        self.clog_drift += (0.00006 if self.drift else 0.0) + fault.get("clog", 0.0)
+        self.clog_noise = _ar_step(self.clog_noise, 0.0, CLOG_AR, self.rng)
+        s["filter_clog"] = _clamp(NOMINAL["filter_clog"] + self.clog_drift + self.clog_noise, 0, 0.98)
+
+        # actuators: a pinned (intervened) value beats a requested action,
+        # which beats the excitation dither, which beats holding position.
+        if action:
+            valve = _clamp(action.get("valve_pos", prev["valve_pos"]), 0, 100)
+            pump = action.get("pump_rpm", prev["pump_rpm"])
+            if "valve_pos" in action and valve != prev["valve_pos"]:
+                self.events.append({"t": self.t, "type": "valve_adjusted"})
+            if "pump_rpm" in action and pump != prev["pump_rpm"]:
+                self.events.append({"t": self.t, "type": "pump_adjusted"})
+        elif self.excite:
+            valve = self._dither(prev["valve_pos"], NOMINAL["valve_pos"], VALVE_DITHER, 20.0)
+            pump = self._dither(prev["pump_rpm"], NOMINAL["pump_rpm"], PUMP_DITHER, 200.0)
+        else:
+            valve, pump = prev["valve_pos"], prev["pump_rpm"]
+        s["pump_rpm"] = self.fixed.get("pump_rpm", pump)
+        s["valve_pos"] = self.fixed.get("valve_pos", valve)
 
         # process (topological order)
         s["coolant_flow"] = (
@@ -161,15 +263,13 @@ class Plant:
         )
 
         z = (
-            -3.69
-            + 1.90 * (s["supply_temp"] - 22.40)
-            + 2.00 * (s["pressure"] - 4.70)
-            + 1.60 * (s["vibration"] - 1.29)
-            + 2.50 * s["maint_age"]
+            B0
+            + W_SUPPLY * zscore(s["supply_temp"], CALIB["supply_temp"])
+            + W_PRESSURE * zscore(s["pressure"], CALIB["pressure"])
+            + W_MAINT * s["maint_age"]
         )
-        s["failure_risk"] = _sigmoid(z)
+        s["failure_risk"] = _clamp(_sigmoid(z) + jitter(1), 0.0, 1.0)
 
-        self.t += 1
         self.hist.append(s)
         if len(self.hist) > 8:
             self.hist.pop(0)
@@ -186,16 +286,22 @@ class Plant:
 
 # ---------------------------------------------------------------------------
 def simulate(steps: int = 600, *, fault_rate: float = 0.0016, fault_from: int = 120,
+             drift: bool = True, excite: bool = False,
              action_at: int | None = None, action: dict[str, float] | None = None,
-             seed: int = 7) -> tuple[Plant, list[dict[str, float]]]:
-    """Run the clog scenario, optionally applying a control change mid-run."""
-    plant = Plant(seed=seed)
+             seed: int = 7) -> tuple[Plant, list[dict[str, float]], list[dict]]:
+    """Run the clog scenario, optionally applying a control change mid-run.
+
+    drift=False and fault_rate=0.0 give a stationary trace: the degradation
+    ramps are frozen and only the zero-mean process noise and the excitation
+    dither drive the plant.
+    """
+    plant = Plant(seed=seed, drift=drift, excite=excite)
     rows: list[dict[str, float]] = []
-    for t in range(steps):
-        fault = {"clog": fault_rate} if t >= fault_from else None
+    for t in range(1, steps + 1):
+        fault = {"clog": fault_rate} if (fault_rate and t >= fault_from) else None
         act = action if (action and action_at is not None and t >= action_at) else None
         rows.append(plant.step(act, fault))
-    return plant, rows
+    return plant, rows, plant.events
 
 
 def cost(action: dict[str, float], base: dict[str, float] | None = None) -> float:
@@ -207,7 +313,7 @@ def cost(action: dict[str, float], base: dict[str, float] | None = None) -> floa
 
 
 def trace(steps: int = 600) -> list[dict]:
-    _, rows = simulate(steps)
+    _, rows, _ = simulate(steps)
     return [{"t": i + 1, **{k: round(v, 4) for k, v in r.items()}} for i, r in enumerate(rows)]
 
 
@@ -219,21 +325,21 @@ def selftest() -> None:
     assert max(nominal) < 0.15, f"nominal risk too high: {max(nominal):.3f}"
 
     # 2. the clog fault drives the plant to failure inside the horizon
-    plant, rows = simulate(600)
+    plant, rows, _ = simulate(600)
     end = rows[-1]["failure_risk"]
     assert end > 0.85, f"fault scenario never degrades: {end:.3f}"
     assert plant.failure_step is not None, "fault never crossed the failure threshold"
 
     # 3. opening the valve is the effective intervention
-    _, base_rows = simulate(420, action_at=300)
+    _, base_rows, _ = simulate(420, action_at=300)
     risk_before = base_rows[-1]["failure_risk"]
-    _, valve_rows = simulate(420, action_at=300, action={"valve_pos": 100.0})
+    _, valve_rows, _ = simulate(420, action_at=300, action={"valve_pos": 100.0})
     risk_valve = valve_rows[-1]["failure_risk"]
     assert risk_valve < risk_before - 0.30, (
         f"valve intervention too weak: {risk_before:.3f} -> {risk_valve:.3f}")
 
-    # 4. cranking the pump barely helps: the vibration penalty eats the gain
-    _, pump_rows = simulate(420, action_at=300, action={"pump_rpm": 2400.0})
+    # 4. cranking the pump barely helps: the pressure penalty eats the gain
+    _, pump_rows, _ = simulate(420, action_at=300, action={"pump_rpm": 2400.0})
     risk_pump = pump_rows[-1]["failure_risk"]
     assert risk_pump > risk_valve + 0.15, (
         f"pump should be much worse than valve: valve {risk_valve:.3f} pump {risk_pump:.3f}")
