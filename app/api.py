@@ -43,7 +43,9 @@ from pydantic import BaseModel, ConfigDict
 from core.cost_model import cost
 from core.discover import GraphResult, run, score
 from core.model import _run, ensemble, fit, rollout
-from core.optimize import ACTUATORS, HORIZON, Recommendation, search
+from core.optimize import (
+    ACTUATORS, DELTA, ENVELOPE, HORIZON, Recommendation, _grid as _search_grid,
+    search)
 
 ROOT = Path(__file__).resolve().parents[1]
 CALIB = ROOT / "calib.json"
@@ -85,6 +87,8 @@ class Cache:
     model: Any = None
     rec: Recommendation | None = None
     ranges: dict[str, list[float]] = field(default_factory=dict)
+    candidates: int | None = None
+    baseline_p95: float | None = None
     steps_to_failure: int | None = None
     steps_to_failure_p05: int | None = None
     steps_to_failure_p95: int | None = None
@@ -173,6 +177,15 @@ def _build() -> None:
     CACHE.last = state_rows[-1]
     CACHE.steps_to_failure_linear = _steps_to_failure_linear(
         state_rows, CACHE.last["failure_risk"])
+    # The admissible window is the plant envelope intersected with one
+    # maintenance window of actuator travel -- the same axis the optimiser
+    # searches. model.range is only the fit trace's dither band and is
+    # deliberately not the gate: a certified action may sit outside it.
+    CACHE.ranges = {
+        name: [float(max(ENVELOPE[name][0], CACHE.last[name] - DELTA[name])),
+               float(min(ENVELOPE[name][1], CACHE.last[name] + DELTA[name]))]
+        for name in ACTUATORS
+    }
 
     _, discovery_rows, _ = oracle.simulate(
         DISCOVERY_STEPS, fault_rate=0.0, drift=False, excite=True)
@@ -213,10 +226,9 @@ def _finish_warm(oracle, discovery_rows: list[dict[str, float]]) -> None:
             600, fault_rate=FAULT_RATE, drift=True, excite=True, seed=FIT_SEED)
         model = fit(fit_rows, CACHE.graph)
         CACHE.model = model
-        CACHE.ranges = {
-            name: [float(model.range[name][0]), float(model.range[name][1])]
-            for name in ACTUATORS
-        }
+        # Count the optimiser's actual candidate set, so the UI never hardcodes
+        # a grid size that a later envelope change would contradict.
+        CACHE.candidates = len(_search_grid(model, CACHE.last, 1))
         median, p05, p95, never, draws = _model_countdown(model, CACHE.last)
         CACHE.steps_to_failure = median
         CACHE.steps_to_failure_p05 = p05
@@ -228,8 +240,13 @@ def _finish_warm(oracle, discovery_rows: list[dict[str, float]]) -> None:
                  median, p05, p95, never, draws)
 
         rec = search(model, CACHE.last, tau=TAU, rows=fit_rows)
+        # The baseline is compared on the same acceptance statistic as the
+        # recommendation. Its mean alone cannot say whether it was certified.
+        CACHE.baseline_p95 = float(
+            ensemble(model, CACHE.last, rec.baseline["action"], HORIZON)[1][1])
         CACHE.rec = rec
-        LOG.info("search ready: %s cost=%.2f", rec.status, rec.cost)
+        LOG.info("search ready: %s cost=%.2f candidates=%s baseline p95=%.4f",
+                 rec.status, rec.cost, CACHE.candidates, CACHE.baseline_p95)
     except Exception:
         LOG.exception("model or search warm failed; recommendation unavailable")
         CACHE.failed = True
@@ -239,17 +256,24 @@ def _finish_warm(oracle, discovery_rows: list[dict[str, float]]) -> None:
 
 
 def _rec_json(rec: Recommendation) -> dict:
+    baseline_p95 = CACHE.baseline_p95
     return {
         "status": rec.status,
         "action": {k: round(float(v), 6) for k, v in rec.action.items()},
         "predicted_risk": round(float(rec.predicted_risk), 6),
         "predicted_risk_p95": round(float(rec.predicted_risk_p95), 6),
+        "certified": bool(rec.predicted_risk_p95 <= TAU),
         "confidence": round(float(rec.confidence), 6),
         "cost": round(float(rec.cost), 6),
+        "candidates": CACHE.candidates,
         "baseline": {
             "action": {k: round(float(v), 6)
                        for k, v in rec.baseline["action"].items()},
             "predicted_risk": round(float(rec.baseline["predicted_risk"]), 6),
+            "predicted_risk_p95": (round(float(baseline_p95), 6)
+                                   if baseline_p95 is not None else None),
+            "certified": (bool(baseline_p95 <= TAU)
+                          if baseline_p95 is not None else None),
             "cost": round(float(rec.baseline["cost"]), 6),
         },
         "frontier": [[round(float(c), 6), round(float(r), 6)]
@@ -275,7 +299,7 @@ def _checked(name: str, value: float) -> float:
     lo, hi = CACHE.ranges[name]
     if not lo <= value <= hi:
         raise HTTPException(
-            422, f"{name}={value} is outside the fitted range [{lo}, {hi}]")
+            422, f"{name}={value} is outside the admissible envelope [{lo}, {hi}]")
     return float(value)
 
 
@@ -321,10 +345,9 @@ def state() -> dict:
         "model_ready": CACHE.model is not None,
         "alive": not CACHE.plant.failed,
         "risk_index": round(float(CACHE.last["risk_index"]), 6),
-        # The UI needs the fitted bounds and the current setpoints to bound its
-        # sliders; these are the same numbers the search used.
         "tau": TAU,
         "ranges": CACHE.ranges,
+        "candidates": CACHE.candidates,
         "actuators": {name: round(float(CACHE.last[name]), 4)
                       for name in ACTUATORS},
     }
@@ -381,8 +404,8 @@ def recommend() -> dict:
     if CACHE.rec is None:
         if CACHE.failed:
             raise HTTPException(503, "the intervention search failed at startup")
-        return {"warming": True, "recommending": True,
-                "status": "WARMING", "tau": TAU}
+        return {"warming": True, "recommending": True, "status": "WARMING",
+                "tau": TAU, "candidates": CACHE.candidates}
     return _rec_json(CACHE.rec)
 
 
@@ -392,8 +415,11 @@ def apply_endpoint(body: ApplyBody | None = None) -> dict:
     rec = CACHE.rec
     baseline = rec.baseline or {}
     baseline_action = {k: float(v) for k, v in baseline.get("action", {}).items()}
-    baseline_cost = float(baseline.get("cost", 0.0))
     baseline_pred = baseline.get("predicted_risk")
+    baseline_cost = float(baseline.get("cost", 0.0))
+    baseline_p95 = CACHE.baseline_p95
+    baseline_certified = (bool(baseline_p95 <= TAU)
+                          if baseline_p95 is not None else None)
 
     # Honesty guard: nothing was certified, so no intervention is applied.
     if rec.status != "RECOMMEND":
@@ -402,8 +428,12 @@ def apply_endpoint(body: ApplyBody | None = None) -> dict:
             "baseline_action": baseline_action,
             "predicted_risk": None,
             "predicted_risk_p95": None,
+            "certified": None,
             "realised_risk": None,
             "baseline_predicted_risk": baseline_pred,
+            "baseline_predicted_risk_p95": (round(float(baseline_p95), 6)
+                                            if baseline_p95 is not None else None),
+            "baseline_certified": baseline_certified,
             "baseline_realised_risk": None,
             "cost": 0.0,
             "baseline_cost": baseline_cost,
@@ -450,9 +480,13 @@ def apply_endpoint(body: ApplyBody | None = None) -> dict:
                             for k, v in baseline_action.items()},
         "predicted_risk": round(float(mean), 6),
         "predicted_risk_p95": round(float(p95), 6),
+        "certified": bool(p95 <= TAU),
         "realised_risk": round(causal_realised, 6),
         "baseline_predicted_risk": (round(float(baseline_pred), 6)
                                     if baseline_pred is not None else None),
+        "baseline_predicted_risk_p95": (round(float(baseline_p95), 6)
+                                        if baseline_p95 is not None else None),
+        "baseline_certified": baseline_certified,
         "baseline_realised_risk": round(baseline_realised, 6),
         "cost": round(float(causal_cost), 6),
         "baseline_cost": round(float(baseline_cost), 6),

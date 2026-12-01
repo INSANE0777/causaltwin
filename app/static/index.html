@@ -84,6 +84,7 @@
   .hero-caption{align-items:start;margin-top:clamp(4px,.8vh,8px)}
   .hcaption{font-family:var(--mono);font-size:clamp(9px,.95vh,11px);color:var(--muted);
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .hcaption .ok{color:var(--green)}
   .hceil{min-width:0}
   .hrule{position:relative;height:3px;background:#2a312d;width:100%;min-width:100px}
   .hrule i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--amber);transition:width .35s}
@@ -193,11 +194,16 @@
   .stat b{font-family:var(--mono);font-size:clamp(11px,1.4vw,16px);font-weight:500;color:var(--ink);
     white-space:nowrap;font-variant-numeric:tabular-nums}
   .stat b.ok{color:var(--green)}
-  .baseline{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;align-items:baseline;
+  .baseline{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:baseline;
     padding-left:8px;border-left:2px solid #4b342a;min-width:0}
-  .blabel{grid-column:1/-1;font-family:var(--mono);font-size:7.5px;letter-spacing:.1em;
-    text-transform:uppercase;color:var(--conf);white-space:nowrap}
-  .blabel em{font-style:normal;color:var(--dim);letter-spacing:.04em;text-transform:none;margin-left:5px}
+  .blabel{grid-column:1/-1;display:flex;align-items:baseline;gap:5px;
+    font-family:var(--mono);font-size:7.5px;letter-spacing:.1em;
+    text-transform:uppercase;color:var(--conf);white-space:nowrap;min-width:0}
+  .blabel em{font-style:normal;color:var(--dim);letter-spacing:.04em;text-transform:none;
+    margin-left:2px;overflow:hidden;text-overflow:ellipsis}
+  .umark{font-style:normal;margin-left:auto;padding-left:8px;color:var(--amber);
+    letter-spacing:.08em;text-transform:uppercase}
+  .umark.ok{color:var(--green)}
   .baction{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .bfigs{display:flex;gap:10px;justify-content:flex-end;font-family:var(--mono);font-size:10px;
     color:var(--muted);white-space:nowrap;min-width:0}
@@ -242,6 +248,7 @@
   .arcol small{font-family:var(--mono);font-size:7.5px;color:var(--dim);white-space:nowrap;
     overflow:hidden;text-overflow:ellipsis}
   .arcol small.ok{color:var(--green)}
+  .arcol small.warn{color:var(--amber)}
   .ararrow{font-family:var(--mono);color:var(--dim);padding-bottom:12px;text-align:center;font-size:9px}
 
   @media (min-height:900px){
@@ -312,7 +319,8 @@
     </div>
     <div class="hero-caption">
       <div class="hcaption" id="hline">waiting for the cached search…</div>
-      <div></div><div></div>
+      <div></div>
+      <div class="hcaption" id="hcert"></div>
       <div class="hceil">
         <div class="hrule" aria-hidden="true"><i id="hfill"></i><b id="hp95tick" style="left:0"></b></div>
         <div class="hnote" id="hnote">—</div>
@@ -376,7 +384,7 @@
       <section class="panel rec" id="recpanel" aria-labelledby="recstatus">
         <div class="rechead">
           <span class="badge idle" id="recstatus">—</span>
-          <span class="hint" id="rechint">causal · k = 1 · accepted on p95</span>
+          <span class="hint" id="rechint">causal · k = 1 · p95 acceptance</span>
         </div>
         <div class="actionline" id="recaction">Waiting for the cached search…</div>
         <div class="recstats">
@@ -386,9 +394,13 @@
           <div class="stat"><span>cost</span><b id="reccost">—</b></div>
         </div>
         <div class="baseline">
-          <div class="blabel">Correlation-only baseline <em>same grid · regresses risk on everything</em></div>
+          <div class="blabel">Correlation-only baseline
+            <em>same grid · regresses risk on everything</em>
+            <span class="umark" id="bmark">—</span></div>
           <div class="baction" id="baction">—</div>
-          <div class="bfigs"><span>risk <b id="brisk">—</b></span><span>cost <b id="bcost">—</b></span></div>
+          <div class="bfigs"><span>risk <b id="brisk">—</b></span>
+            <span>p95 <b id="bp95">—</b></span>
+            <span>cost <b id="bcost">—</b></span></div>
         </div>
         <div class="recnote">
           <span id="recnote">The ensemble mean is shown; acceptance uses the 95th percentile.</span>
@@ -409,12 +421,14 @@
             <span>causal · <b id="aact">—</b></span>
             <b id="areal">—</b>
             <small><span id="acost">—</span> · pred <span id="apred">—</span></small>
+            <small id="acert">—</small>
           </div>
           <div class="ararrow">vs</div>
           <div class="arcol">
             <span>baseline · <b id="abact">—</b></span>
             <b id="abreal">—</b>
             <small><span id="abcost">—</span> · pred <span id="abpred">—</span></small>
+            <small id="abcert">—</small>
           </div>
           <div class="arcol">
             <span>cost ratio</span>
@@ -581,10 +595,16 @@
     const state = S.state || {};
     const tau = Number((rec && rec.tau) || state.tau || 0.30);
     const fill = $("#hfill"), tick = $("#hp95tick");
+    const cert = $("#hcert");
+    const n = (rec && rec.candidates != null) ? rec.candidates
+            : (state.candidates != null ? state.candidates : null);
 
     if (!rec || rec.warming) {
       $("#hpred").textContent = "—";
-      $("#hline").textContent = "searching 31 setpoints on the learned model…";
+      $("#hline").textContent = n
+        ? `searching ${num(n)} setpoints on the learned model…`
+        : "searching the intervention grid on the learned model…";
+      cert.textContent = "";
       $("#hnote").textContent = "search warming";
       fill.style.width = "0%";
       tick.style.display = "none";
@@ -593,6 +613,7 @@
     if (rec.status === "ABSTAIN") {
       $("#hpred").textContent = "—";
       $("#hline").textContent = "cannot certify a fix within the ceiling";
+      cert.textContent = "";
       $("#hnote").textContent = `no certified action · τ ${(tau*100).toFixed(0)}%`;
       fill.style.width = "0%";
       tick.style.display = "none";
@@ -601,12 +622,17 @@
 
     const mean = Number(rec.predicted_risk);
     const p95 = Number(rec.predicted_risk_p95);
-    $("#hpred").innerHTML = heroNum(mean);
     const noAction = rec.status === "NO_ACTION_REQUIRED";
-    const line = `${noAction ? "hold the setpoints" : heroAction(rec.action, state.actuators)} · ` +
-      `${money(noAction ? 0 : rec.cost)} · p95 ${pct(p95)}`;
-    $("#hline").textContent = line;
-    $("#hnote").textContent = `${pct(mean)} predicted of ${(tau*100).toFixed(0)}% ceiling`;
+    $("#hpred").innerHTML = heroNum(mean);
+    $("#hline").textContent =
+      `${noAction ? "hold the setpoints" : heroAction(rec.action, state.actuators)} · ` +
+      money(noAction ? 0 : rec.cost);
+    const certified = rec.certified != null ? rec.certified : p95 <= tau;
+    cert.innerHTML = `${pct(mean)} predicted · ${pct(p95)} p95 · ` +
+      (certified
+        ? `<span class="ok">certified ≤ ${(tau*100).toFixed(0)}%</span>`
+        : `uncertified > ${(tau*100).toFixed(0)}%`);
+    $("#hnote").textContent = "fill = mean · tick = p95";
     fill.style.width = `${Math.min(100, Math.max(0, mean / tau * 100))}%`;
     tick.style.display = "";
     tick.style.left = `${Math.min(100, Math.max(0, p95 / tau * 100))}%`;
@@ -840,9 +866,13 @@
       badge.textContent = "WARMING";
       badge.className = "badge warming";
       panel.classList.remove("hot");
-      $("#rechint").textContent = "learning parents · fitting · searching 31 setpoints";
+      const n = rec.candidates != null ? rec.candidates
+              : (S.state && S.state.candidates != null ? S.state.candidates : null);
+      $("#rechint").textContent = "learning parents · fitting · searching";
       $("#recaction").innerHTML =
-        '<span class="spinner"></span>Searching 31 setpoints on the learned model…';
+        '<span class="spinner"></span>' +
+        (n ? `Searching ${num(n)} setpoints on the learned model…`
+           : "Searching the intervention grid on the learned model…");
       for (const id of ["recmean", "recp95", "recconf", "reccost"]) {
         $("#" + id).textContent = "—";
       }
@@ -850,6 +880,10 @@
       $("#baction").textContent = "Waiting for the model.";
       $("#brisk").textContent = "—";
       $("#brisk").className = "";
+      $("#bp95").textContent = "—";
+      $("#bp95").className = "";
+      $("#bmark").textContent = "—";
+      $("#bmark").className = "umark";
       $("#bcost").textContent = "—";
       $("#recnote").innerHTML = "<span>the page is live; the search is running</span>";
       $("#recratio").textContent = "";
@@ -862,7 +896,8 @@
     badge.textContent = rec.status;
     badge.className = "badge " + rec.status.toLowerCase();
     panel.classList.toggle("hot", rec.status === "RECOMMEND");
-    $("#rechint").textContent = `causal · k = 1 · τ ${Number(rec.tau).toFixed(2)} · accepted on p95`;
+    $("#rechint").textContent =
+      `causal · k = 1 · ${num(rec.candidates)} candidates · τ ${Number(rec.tau).toFixed(2)}`;
 
     const base = S.state ? S.state.actuators : null;
     const act = rec.action && Object.keys(rec.action).length ? rec.action : null;
@@ -888,11 +923,19 @@
 
     const b = rec.baseline || {};
     const bAction = b.action && Object.keys(b.action).length ? b.action : null;
+    const bParts = bAction ? actuatorParts(bAction, base) : null;
     $("#baction").textContent = bAction
-      ? actuatorText(bAction, base)
+      ? (bParts.moved || "No actuator change.")
       : (b.action ? "No alternative action." : "Unavailable without the fit rows.");
     $("#brisk").textContent = b.predicted_risk != null ? pct(b.predicted_risk) : "—";
     $("#brisk").className = b.predicted_risk > rec.tau ? "bad" : "";
+    const bp95 = b.predicted_risk_p95;
+    $("#bp95").textContent = bp95 != null ? pct(bp95) : "—";
+    $("#bp95").className = bp95 != null && bp95 > rec.tau ? "bad" : "";
+    const bCert = b.certified != null ? b.certified
+                : (bp95 != null ? bp95 <= rec.tau : null);
+    $("#bmark").textContent = bCert == null ? "—" : (bCert ? "certified" : "uncertified");
+    $("#bmark").className = "umark" + (bCert ? " ok" : "");
     $("#bcost").textContent = b.cost != null ? money(b.cost) : "—";
 
     const note = $("#recnote");
@@ -909,8 +952,11 @@
     }
 
     const ratio = $("#recratio");
-    if (b.cost > 0 && rec.cost > 0 && b.predicted_risk > 0 && rec.predicted_risk > 0) {
-      ratio.textContent = `${(b.cost/rec.cost).toFixed(0)}× cost · ${(b.predicted_risk/rec.predicted_risk).toFixed(1)}× risk if correlation-only`;
+    if (b.cost > 0 && rec.cost > 0) {
+      const cheaper = (b.cost / rec.cost).toFixed(1);
+      ratio.textContent = bCert === false
+        ? `baseline costs ${cheaper}× more · uncertified at p95`
+        : `baseline costs ${cheaper}× more · ${bCert ? "certified" : "uncertified"}`;
     } else {
       ratio.textContent = "";
     }
@@ -1109,15 +1155,32 @@
       $("#apred").textContent = res.predicted_risk != null ? pct(res.predicted_risk) : "—";
       $("#abpred").textContent = res.baseline_predicted_risk != null
         ? pct(res.baseline_predicted_risk) : "—";
+      const acert = $("#acert");
+      acert.textContent = res.predicted_risk_p95 != null
+        ? `p95 ${pct(res.predicted_risk_p95)} · ${res.certified ? "certified" : "uncertified"}`
+        : "—";
+      acert.className = res.certified ? "ok" : "warn";
+      const abcert = $("#abcert");
+      abcert.textContent = res.baseline_predicted_risk_p95 != null
+        ? `p95 ${pct(res.baseline_predicted_risk_p95)} · ` +
+          `${res.baseline_certified ? "certified" : "uncertified"}`
+        : "—";
+      abcert.className = res.baseline_certified ? "ok" : "warn";
       $("#aratio").textContent = res.cost_ratio != null
-        ? `${res.cost_ratio.toFixed(0)}×` : "—";
+        ? `${res.cost_ratio.toFixed(1)}×` : "—";
       const flag = $("#aflag");
-      flag.textContent = res.within_ceiling === true ? "causal within τ"
-        : res.within_ceiling === false ? "causal above τ"
+      flag.textContent = res.within_ceiling === true ? "causal realised ≤ τ"
+        : res.within_ceiling === false ? "causal realised > τ"
         : (res.reason || "—");
       flag.className = res.within_ceiling === true ? "ok" : "";
+      const baseWins = res.baseline_realised_risk != null
+        && res.realised_risk != null
+        && res.baseline_realised_risk < res.realised_risk;
       $("#ameta").textContent =
-        `oracle clones · ${num(res.horizon_steps)} steps · cached twin unchanged`;
+        `oracle clones · ${num(res.horizon_steps)} steps · ` +
+        (baseWins
+          ? "baseline wins on realised risk, but was uncertified at p95"
+          : "causal certified at p95 and within τ");
       again.hidden = false;
       again.textContent = "again";
       noteOk("apply");

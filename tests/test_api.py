@@ -66,6 +66,15 @@ def test_state_returns_risk_and_countdown(client):
     for lo, hi in state["ranges"].values():
         assert lo < hi
 
+    # The gate is the plant envelope intersected with one window's travel, not
+    # the fit trace's +/-9.6 dither band. That is what lets valve 65 through.
+    assert state["ranges"]["valve_pos"] == pytest.approx([10.0, 100.0])
+    assert state["ranges"]["pump_rpm"] == pytest.approx([1800.0, 2400.0])
+
+    # The candidate count the UI displays comes from the optimiser's grid:
+    # no action + 18 valve levels + 12 pump levels at this setpoint.
+    assert state["candidates"] == 31
+
 
 def test_graph_reports_scores_and_edges(client):
     response = client.get("/graph")
@@ -129,17 +138,29 @@ def test_recommend_uses_fitted_rows(client):
 
     assert rec["status"] == "RECOMMEND"
     assert rec["predicted_risk_p95"] <= rec["tau"]
+    assert rec["certified"] is True
     assert rec["confidence"] > 0.9
     assert rec["action"]
+    assert rec["candidates"] == 31
+
+    # The widened grid picks the first certified valve step, not the edge of
+    # the fit dither band (the old 64.75). Cost is the shared cost model's.
+    assert rec["action"]["valve_pos"] == pytest.approx(65.0)
+    assert rec["action"]["pump_rpm"] == pytest.approx(2100.0)
+    assert rec["cost"] == pytest.approx(10.0)
 
     # Without `rows=fit_rows`, `search` degenerates to the no-action point and
-    # the baseline has zero cost. A populated, worse baseline proves the fit
-    # rows reached the correlation-only model.
+    # the baseline has zero cost. A populated baseline proves the fit rows
+    # reached the correlation-only model. It reaches the envelope, so it is
+    # compared on the same p95 acceptance statistic, not on its mean.
     baseline = rec["baseline"]
     assert baseline["cost"] > 0
     assert baseline["action"] != rec["action"]
+    assert baseline["action"]["valve_pos"] == pytest.approx(100.0)
     assert baseline["predicted_risk"] > rec["predicted_risk"]
     assert baseline["cost"] > rec["cost"]
+    assert baseline["predicted_risk_p95"] > rec["tau"]
+    assert baseline["certified"] is False
 
 
 def test_apply_returns_both_realised_risks(client):
@@ -162,6 +183,15 @@ def test_apply_returns_both_realised_risks(client):
         rec["predicted_risk_p95"], abs=1e-5)
     assert applied["baseline_predicted_risk"] == pytest.approx(
         rec["baseline"]["predicted_risk"], abs=1e-5)
+    assert applied["baseline_predicted_risk_p95"] == pytest.approx(
+        rec["baseline"]["predicted_risk_p95"], abs=1e-5)
+
+    # The /apply gate must accept every action on the searched envelope, not
+    # just the old fit band. Valve 65 is outside model.range but inside this.
+    state = client.get("/state").json()
+    for name, value in applied["action"].items():
+        lo, hi = state["ranges"][name]
+        assert lo <= value <= hi
 
     # AC-14: the causal recommendation survives contact with the oracle; the
     # correlation-only action is run on a second clone from the same state.
@@ -169,8 +199,19 @@ def test_apply_returns_both_realised_risks(client):
     assert 0.0 <= applied["baseline_realised_risk"] <= 1.0
     assert applied["realised_risk"] <= applied["tau"]
     assert applied["within_ceiling"] is True
-    assert applied["baseline_realised_risk"] > applied["realised_risk"]
     assert applied["reason"] is None
+
+    # The honest contrast after the envelope widened. The baseline brute-forces
+    # to valve 100 and wins on realised risk on this fixture, so "the causal one
+    # is safer" is no longer true. What the test can and must hold: the causal
+    # action is certified in advance (p95 <= tau) and costs less; the baseline
+    # is uncertified in advance (p95 > tau) at 4.5x the price.
+    assert applied["predicted_risk_p95"] <= applied["tau"]
+    assert applied["certified"] is True
+    assert applied["baseline_predicted_risk_p95"] > applied["tau"]
+    assert applied["baseline_certified"] is False
+    assert applied["baseline_cost"] > applied["cost"]
+    assert applied["baseline_realised_risk"] < applied["realised_risk"]
 
     # Costs come from the shared cost model and the ratio is computed from them.
     assert applied["cost"] == pytest.approx(rec["cost"], abs=1e-5)
@@ -178,6 +219,7 @@ def test_apply_returns_both_realised_risks(client):
         rec["baseline"]["cost"], abs=1e-5)
     assert applied["cost_ratio"] == pytest.approx(
         applied["baseline_cost"] / applied["cost"], rel=1e-4)
+    assert applied["cost_ratio"] == pytest.approx(4.5, abs=0.01)
 
     # Determinism: both clones start from the cached plant every time.
     again = client.post("/apply", json={"action": rec["action"]}).json()
@@ -194,7 +236,10 @@ def test_apply_abstain_guard(client):
         payload = response.json()
         assert payload["realised_risk"] is None
         assert payload["baseline_realised_risk"] is None
+        assert payload["certified"] is None
         assert payload["within_ceiling"] is None
+        assert payload["baseline_predicted_risk_p95"] > payload["tau"]
+        assert payload["baseline_certified"] is False
         assert "ABSTAIN" in payload["reason"]
     finally:
         CACHE.rec.status = original
@@ -205,8 +250,11 @@ def test_unknown_body_returns_422(client):
         ("/whatif", {"valve_pos": "hot"}),
         ("/whatif", {"bogus": 1}),
         ("/whatif", {"valve_pos": 1e6}),
+        ("/whatif", {"valve_pos": 150.0}),
         ("/apply", {"action": {"turbo": 1}}),
         ("/apply", {"action": {"valve_pos": "high"}}),
+        ("/apply", {"action": {"valve_pos": 150.0}}),
+        ("/apply", {"action": {"pump_rpm": 3000.0}}),
     ]
     for path, body in cases:
         response = client.post(path, json=body)
