@@ -1,4 +1,10 @@
-from sim.plant import simulate, cost, GT_EDGES, NOMINAL, OBSERVED
+import json
+from pathlib import Path
+
+import pytest
+
+from sim.plant import simulate, cost, GT_EDGES, NOMINAL
+
 
 def test_vibration_is_not_a_cause():             # AC-6 precondition
     assert not any(s == "vibration" and d == "failure_risk" for s, d, _, _ in GT_EDGES)
@@ -12,6 +18,20 @@ def test_discovery_trace_is_stationary():
     first = [r["failure_risk"] for r in rows[:400]]
     last  = [r["failure_risk"] for r in rows[-400:]]
     assert abs(sum(first)/len(first) - sum(last)/len(last)) < 0.05
+
+def test_drift_flag_controls_the_ramps():
+    """The stationarity test measures risk, where the sigmoid compresses drift.
+    This one measures the mechanism: the degrading state itself.
+    """
+    _, still, _ = simulate(2000, fault_rate=0.0, drift=False, excite=True)
+    _, moving, _ = simulate(2000, fault_rate=0.0, drift=True, excite=True)
+
+    def ramp(rows):
+        clog = [r["filter_clog"] for r in rows]
+        return sum(clog[-400:]) / 400 - sum(clog[:400]) / 400
+
+    assert abs(ramp(still)) < 0.03
+    assert ramp(moving) > 0.08
 
 def test_actuators_move_when_excited():
     _, rows, _ = simulate(600, fault_rate=0.0, drift=False, excite=True)
@@ -47,6 +67,8 @@ def test_event_channel_is_alive():
 def test_setpoint_change_emits_event():
     _, _, events = simulate(420, action_at=300, action={"valve_pos": 100.0})
     assert any(e["type"] == "valve_adjusted" and e["t"] >= 300 for e in events)
+    _, _, pump_events = simulate(420, action_at=300, action={"pump_rpm": 2400.0})
+    assert any(e["type"] == "pump_adjusted" for e in pump_events)
 
 def test_gt_signs_match_physics():
     sign = {(s, d): c for s, d, _, c in GT_EDGES}
@@ -59,7 +81,50 @@ def test_exogenous_variability_is_not_degenerate():
     _, rows, _ = simulate(600, fault_rate=0.0, drift=False, excite=True)
     load = [r["load"] for r in rows]
     amb = [r["ambient_temp"] for r in rows]
-    mean = lambda xs: sum(xs) / len(xs)
-    std = lambda xs: (sum((x - mean(xs)) ** 2 for x in xs) / len(xs)) ** 0.5
+
+    def mean(xs):
+        return sum(xs) / len(xs)
+
+    def std(xs):
+        m = mean(xs)
+        return (sum((x - m) ** 2 for x in xs) / len(xs)) ** 0.5
+
     assert std(load) >= 1.5
     assert std(amb) >= 0.3
+
+
+# --- calibration contract -------------------------------------------------
+
+def test_calibration_is_reproducible_and_matches_committed(tmp_path, monkeypatch):
+    """Regenerating from scratch must reproduce the committed artefact exactly.
+
+    A silent mismatch would re-scale every z-score, and with it the risk of
+    every run, without any test noticing.
+    """
+    import sim.calibrate as cal
+    import sim.plant as pl
+
+    committed = json.loads(
+        (Path(cal.__file__).resolve().parents[1] / "calib.json").read_text(encoding="utf-8"))
+    target = tmp_path / "calib.json"
+    monkeypatch.setattr(cal, "CALIB_PATH", target)
+    monkeypatch.setattr(pl, "CALIB_PATH", target)
+
+    cal.calibrate()
+    assert json.loads(target.read_text(encoding="utf-8")) == committed
+
+
+def test_missing_calib_fails_loudly(tmp_path, monkeypatch):
+    import sim.plant as pl
+
+    monkeypatch.setattr(pl, "CALIB_PATH", tmp_path / "absent.json")
+    with pytest.raises(FileNotFoundError, match="sim.calibrate"):
+        pl.Plant()
+
+
+def test_bootstrap_permits_start(tmp_path, monkeypatch):
+    import sim.plant as pl
+
+    monkeypatch.setattr(pl, "CALIB_PATH", tmp_path / "absent.json")
+    plant = pl.Plant(allow_bootstrap=True)
+    assert 0.0 <= plant.step()["failure_risk"] <= 1.0

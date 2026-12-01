@@ -33,7 +33,10 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from sim.calibrate import zscore
+if __package__ in (None, ""):     # allow `python sim/plant.py --selftest`
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from sim.calibrate import CALIB_PATH, zscore  # noqa: E402
 
 FAIL_THRESHOLD = 0.90
 RISK_NOMINAL = 0.03
@@ -53,24 +56,31 @@ W_SUPPLY = 0.4
 W_PRESSURE = 0.5
 W_MAINT = 1.5
 
-# stationary AR(1) drivers: (phi, innovation sd)
-AMBIENT_AR = (0.9, 0.3)      # 0.2 Hz channel
+# stationary AR(1) drivers: (phi, innovation sd).
+# phi sets the memory: 0.9 ≈ 10-step, 0.95 ≈ 20-step, 0.98 ≈ 50-step decay.
+# ambient is only sampled every 5th step, so at phi=0.9 it is the 0.2 Hz channel.
+AMBIENT_AR = (0.9, 0.3)
 LOAD_AR = (0.9, 1.0)
 MAINT_AR = (0.98, 0.02)
 CLOG_AR = (0.95, 0.0087)
 VALVE_DITHER = (0.9, 1.2)
 PUMP_DITHER = (0.9, 15.0)
+# excitation stays inside a band a real operator would tolerate
+VALVE_DITHER_BOUND = 20.0
+PUMP_DITHER_BOUND = 200.0
 
-_CALIB_PATH = Path(__file__).resolve().parents[1] / "calib.json"
+# actuator travel limits, so a do() cannot drive the plant outside its envelope
+VALVE_MIN, VALVE_MAX = 0.0, 100.0
+PUMP_MIN, PUMP_MAX = 800.0, 3600.0
 
 
 def _load_calib(allow_bootstrap: bool = False) -> dict[str, dict[str, float]]:
     try:
-        return json.loads(_CALIB_PATH.read_text(encoding="utf-8"))
+        return json.loads(CALIB_PATH.read_text(encoding="utf-8"))
     except FileNotFoundError:
         if not allow_bootstrap:
             raise FileNotFoundError(
-                f"calib.json not found at {_CALIB_PATH}; "
+                f"calib.json not found at {CALIB_PATH}; "
                 "run `python -m sim.calibrate` to create it") from None
         # Explicit opt-in (calibrate() does this before the file exists).
         return {v: {"mean": NOMINAL[v], "std": 1.0} for v in ("supply_temp", "pressure")}
@@ -233,12 +243,14 @@ class Plant:
             if "pump_rpm" in action and pump != prev["pump_rpm"]:
                 self.events.append({"t": self.t, "type": "pump_adjusted"})
         elif self.excite:
-            valve = self._dither(prev["valve_pos"], NOMINAL["valve_pos"], VALVE_DITHER, 20.0)
-            pump = self._dither(prev["pump_rpm"], NOMINAL["pump_rpm"], PUMP_DITHER, 200.0)
+            valve = self._dither(prev["valve_pos"], NOMINAL["valve_pos"],
+                                 VALVE_DITHER, VALVE_DITHER_BOUND)
+            pump = self._dither(prev["pump_rpm"], NOMINAL["pump_rpm"],
+                                PUMP_DITHER, PUMP_DITHER_BOUND)
         else:
             valve, pump = prev["valve_pos"], prev["pump_rpm"]
-        s["pump_rpm"] = self.fixed.get("pump_rpm", pump)
-        s["valve_pos"] = self.fixed.get("valve_pos", valve)
+        s["pump_rpm"] = _clamp(self.fixed.get("pump_rpm", pump), PUMP_MIN, PUMP_MAX)
+        s["valve_pos"] = _clamp(self.fixed.get("valve_pos", valve), VALVE_MIN, VALVE_MAX)
 
         # process (topological order)
         s["coolant_flow"] = (
@@ -296,6 +308,11 @@ def simulate(steps: int = 600, *, fault_rate: float = 0.0016, fault_from: int = 
     drift=False and fault_rate=0.0 give a stationary trace: the degradation
     ramps are frozen and only the zero-mean process noise and the excitation
     dither drive the plant.
+
+    An explicit `action` replaces the excitation dither for *every* actuator,
+    so an actuator the action does not mention holds its last position rather
+    than dithering. /apply relies on this: it pins one actuator and expects
+    the rest to freeze.
     """
     plant = Plant(seed=seed, drift=drift, excite=excite)
     rows: list[dict[str, float]] = []

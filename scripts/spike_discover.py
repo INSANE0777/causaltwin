@@ -22,7 +22,7 @@ def frame(rows):
 
 
 def main() -> None:
-    _, rows, _ = simulate(T, fault_rate=0.0, drift=False, excite=True) if False else simulate(T)
+    _, rows, _ = simulate(T, fault_rate=0.0, drift=False, excite=True)
     data = frame(rows)
     print(f"T={T} vars={data.shape[1]} tau_max={TAU}")
 
