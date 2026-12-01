@@ -1314,7 +1314,9 @@
       $("#ameta").textContent =
         `oracle clones · ${num(res.horizon_steps)} steps · ` +
         (baseWins
-          ? "baseline wins on realised risk, but was uncertified at p95"
+          ? (res.baseline_within_support === false
+            ? "baseline wins on realised risk; its action lies outside the fitted range, so its own risk cannot be certified"
+            : "baseline wins on realised risk, but was uncertified at p95")
           : "causal certified at p95 and within τ");
       again.hidden = false;
       again.textContent = "again";
