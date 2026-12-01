@@ -98,6 +98,8 @@ that 2 is real.**
 
 ## 5. Discovery — algorithm menu and the one we must use
 
+> **Superseded by §15 (measured 1 Dec): PCMCI+ is primary and LPCMCI is the contrast. Do not act on the recommendation below.**
+
 From the tigramite documentation table **[verified]**, plus causal-learn's method index.
 
 | Method | Key assumption | Handles latent confounders | Output |
@@ -278,6 +280,8 @@ submission's whole claim is that the maths is real.
 ---
 
 ## 13. Current state of the build
+
+> **Superseded by §15 (measured 1 Dec) for the algorithm choice and calibration narrative; read §15 before acting on this section.**
 
 `sim/plant.py` v3 exists: 12 observed variables, **18** ground-truth edges (19 before
 `vibration → failure_risk` was deleted), one hidden confounder (`maint_age`), two controllable

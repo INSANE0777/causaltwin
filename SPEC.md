@@ -60,8 +60,12 @@ observed row and a fitted model.
   drives both vibration and risk. This is the confounder the demo exists to expose. Verified
   defect in v1: the risk equation contained a direct `vibration` term, which made the "false
   edge" claim false.
-- **Estimation uses DoWhy** on a DAG converted from the recovered PAG; the latent confounder is
-  represented as an unobserved node.
+- **The estimation step was dropped.** A DoWhy effect estimate (with refutation on synthetic data)
+  was the original plan; it is not in the build. Instead the structural model fitted on the recovered
+  parents supplies the prediction, and effect verification applies the intervention to the plant and
+  compares realised with predicted risk. This is a deliberate substitution, recorded rather than
+  deleted: a structural model plus an oracle check is stronger evidence than a DoWhy estimate with
+  refutation on data the plant generated.
 - **Optimisation is exhaustive** over a discretised grid (19 valve levels × 13 pump levels = 247)
   evaluated on the **learned model**, never on the simulator.
 - **Risk is z-scored** against a nominal calibration run produced by `sim/calibrate.py`.
@@ -73,11 +77,11 @@ observed row and a fitted model.
 
 | ID | Criterion | Test |
 |---|---|---|
-| AC-1 | Nominal operation is safe | `simulate(150, seed=1, fault_rate=0.0)` → `max(risk) < 0.15` — note this is statistical, not absolute: across 100 seeds the p90 is 0.127 and ~5% exceed 0.15 |
+| AC-1 | Nominal operation is safe | `simulate(150, seed=1, fault_rate=0.0)` → `max(risk) < 0.15` — note this is statistical, not absolute: across 100 seeds the p90 is **0.1154** and **3 of 100** exceed 0.15 — corrected after measurement; the draft claimed 0.127 and ~5% |
 | AC-2 | The clog fault reaches failure | `simulate(600)` → `risk[-1] ≥ 0.85`, `failure_step` set — **margin is thin: 0.888 measured** |
 | AC-3 | Valve is the effective control | valve→100 at t=300 → risk drops ≥ 0.30 |
 | AC-4 | Pump is dominated | pump→2400 improves ≥ 0.15 less than valve **and** costs ≥ 5× more |
-| AC-5 | Discovery recovers the truth | PCMCI+ (primary) on stationary excited data → precision & recall ≥ 0.80. **Report the median and the minimum across 10 seeds**, not the best seed. Current spread: precision 0.789–1.000, two of ten seeds below 0.80 |
+| AC-5 | Discovery recovers the truth | **PARTIAL.** PCMCI+ (primary) on stationary excited data → precision & recall ≥ 0.80. **Fails the bar on 3 of 10 seeds.** Precision, seeds 7–16: 1.000, 0.889, 1.000, 0.833, 0.750, 0.833, 0.833, 0.889, 0.789, 0.762 — range **0.750–1.000**, median **0.833**, minimum **0.750** (corrected after measurement; the draft claimed 0.789–1.000 with two failures). The UI currently shows the best seed; it must show the median and the minimum |
 | AC-6 | The confounder is exposed | LPCMCI returns the `vibration ↔ risk_index` pair as **bidirected** (confounded); PCMCI+ leaves it indeterminate. Neither claims vibration is a cause. The behavioural proof is AC-8. Seed-dependent: LPCMCI fails to mark the pair on 2 of 10 seeds (5, 10). **Confounded pairs are scored** — an invented bidirected edge counts against precision |
 | AC-7 | Predictions are honest | **FAILS as a point-prediction metric.** Δrisk relative error across 5 held-out fit seeds: 0.114–0.410 (60 steps), 0.019–0.410 (120 steps); two seeds exceed 0.25 at either horizon. The model is systematically optimistic by ≈0.05. This is disclosed, not hidden — see AC-14 for the criterion that does hold |
 | AC-14 | The recommendation is sound | **When `status == "RECOMMEND"`, realised risk ≤ τ.** Measured 5/5 on seeds 21–25: the p95 acceptance rule and reality agree on every seed. Two seeds abstain rather than certify |
@@ -97,7 +101,6 @@ sim/plant.py        oracle: SCM, GT_EDGES, dither, events, slow sensor, cost mod
 sim/calibrate.py    nominal mean/std -> calib.json
 core/discover.py    LPCMCI (PAG) + PCMCI+ baseline; sliding window; SHD scoring
 core/model.py       LEARNED structural model: fit on recovered parents, roll forward, ensemble
-core/estimate.py    DoWhy identification + refutation on a DAG converted from the PAG
 core/optimize.py    exhaustive search on the learned model; abstention; naive baseline
 app/api.py          /state /graph /whatif /recommend /apply
 app/static/index.html
@@ -139,13 +142,6 @@ fit(rows, graph: GraphResult) -> StructuralModel
 rollout(m, last: dict[str, float], action: dict[str, float], steps: int) -> list[dict]
 ensemble(m, last, action, steps, n=25) -> tuple[float, tuple[float, float]]   # mean, CI
 
-# core/estimate.py
-@dataclass
-class Effect:
-    treatment: str; value: float; estimate: float
-    ci: tuple[float, float]; refutations: dict[str, float]
-estimate(rows, graph, treatment, value) -> Effect
-
 # core/optimize.py
 @dataclass
 class Recommendation:
@@ -166,7 +162,9 @@ search(model, last, tau=0.30, k=1) -> Recommendation
 
 - Determinism: every number reproducible from a seed.
 - No LLM in the causal path.
-- Full pipeline (discover → fit → optimise) under **30 s**; discovery is cached, not re-run per request.
+- Full pipeline (discover → fit → optimise) is a one-off cold start and is cached, not re-run per
+  request. **Measured 46.9 s** from process start to a recommendation on the demo seed; the earlier
+  30 s target did not reproduce and is corrected after measurement.
 - Offline-capable demo.
 - Python 3.12 under `uv`; `.venv` is not committed.
 

@@ -54,7 +54,9 @@ The search reads the fitted model and the last observed row, never the simulator
 
 ## Reproduce
 
-Python 3.12 with numpy, scipy, tigramite, FastAPI, uvicorn and pytest. Every trace, bootstrap draw, countdown and ensemble uses a fixed seed. Run from the repo root.
+Python 3.12. Install once from the repo root with `uv sync` (creates `.venv` from
+`uv.lock`); every command below is then prefixed with `uv run`. Every trace,
+bootstrap draw, countdown and ensemble uses a fixed seed. Run from the repo root.
 
 ```bash
 # 1. Nominal calibration -> calib.json (seed 11, two 300-step passes)
@@ -82,3 +84,5 @@ uv run pytest -q                                # 68 passed, ~3 min 24 s
 ## Stack
 
 Python 3.12 · numpy/scipy · tigramite 5.2.10.1 (PCMCI+, LPCMCI) · FastAPI + uvicorn · vanilla JS/SVG.
+
+Licensed GPL-3.0 because `tigramite` is GPL-3.0.

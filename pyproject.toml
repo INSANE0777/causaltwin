@@ -1,0 +1,21 @@
+[project]
+name = "causaltwin"
+version = "0.1.0"
+description = "Causal digital twin: recover a plant's causal graph, recommend the cheapest intervention, then prove it against the plant"
+requires-python = ">=3.12"
+license = "GPL-3.0-or-later"
+dependencies = [
+    "numpy==2.5.5",
+    "tigramite==5.2.10.1",
+    "fastapi==0.165.0",
+    "pydantic==2.14.4",
+    "uvicorn==0.55.0",
+]
+
+[dependency-groups]
+# `uv sync` installs this group by default; `[project.optional-dependencies]`
+# would need `--extra dev` and a clean clone would not run the tests.
+dev = [
+    "pytest==9.2.0",
+    "httpx==0.29.0",  # fastapi.testclient needs it
+]
