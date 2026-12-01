@@ -114,7 +114,8 @@ From the tigramite documentation table **[verified]**, plus causal-learn's metho
 | J-PCMCI+ | multiple datasets, context confounding | partly | joint CPDAG |
 | RPCMCI | regime-dependent | no | per-regime graphs |
 
-**Decision: LPCMCI (arXiv:2007.01884) as primary, PCMCI+ as the deliberate-wrong baseline.**
+**Decision (superseded by §15): LPCMCI (arXiv:2007.01884) was the intended primary. It is not.
+See §15 for the measured result and the revised choice.**
 
 The comparison is the demo. Run both on the same data:
 
@@ -373,3 +374,56 @@ channel are flagged lower-confidence, (c) whether the recommender **abstains** i
 recommending off a damaged graph. Abstention is the honest behaviour and it is a strong demo
 beat: a system that says "I cannot answer, a sensor is missing" is more trustworthy than one
 that guesses.
+
+---
+
+## 15. Addendum — the discovery gate, measured (1 Dec)
+
+This section supersedes the algorithm decision in §5 and the calibration narrative in §13.
+
+### Result
+
+On `simulate(4000, fault_rate=0, drift=False, excite=True)` against the 16 ground-truth edges
+whose endpoints are observed:
+
+| method | precision | recall | F1 | SHD | seconds |
+|---|---|---|---|---|---|
+| **PCMCI+** | **1.000** | **1.000** | **1.000** | **0** | 0.8 |
+| LPCMCI | 0.889 | 1.000 | 0.941 | 2 | 4.1 |
+
+Across seeds 7–11: PCMCI+ precision 0.833–1.000, recall 0.938–1.000; LPCMCI precision
+0.762–0.889, recall 1.000 throughout.
+
+### Why the first attempt failed, and what it taught
+
+The first pass scored PCMCI+ at 0.600 / 0.562 and LPCMCI at 0.348 / 0.500. The cause was not the
+algorithm:
+
+1. **Most ground-truth edges were contemporaneous (lag 0).** No method can *orient* a
+   contemporaneous link without extra assumptions; PCMCI+ can only report it undirected. The
+   plant was asking for a direction that was not in the data.
+2. **The outcome was `sigmoid(linear)`** while ParCorr assumes linear-Gaussian. Substituting the
+   logit raised LPCMCI precision from 0.348 to 0.526 — same algorithm, correctly specified input.
+3. **Autocorrelation φ=0.98** cut the effective sample size to ~80 and produced reverse edges
+   such as `power_draw → load`.
+
+Fixes: every structural edge now carries a lag ≥ 1; discovery runs on a linear `risk_index`
+with `failure_risk = sigmoid(risk_index)` kept for display; φ ≤ 0.85; T = 4000.
+
+### Consequences for the write-up
+
+- **PCMCI+ is primary, not LPCMCI.** With every edge lagged, causal sufficiency costs nothing, and
+  PCMCI+ is both exact and 4.5× faster. This reverses §5.
+- **The latent is white, not persistent.** `MAINT_AR` φ = 0. With memory in the latent, the
+  observed projection contains a *directed* lagged proxy (`vibration_{t−1} → risk_t`) that no
+  latent-aware method can distinguish from a cause, making the confounder claim unachievable in
+  principle. Persistence lives in the degradation ramp, not in the innovation.
+- **AC-6 is seed-dependent.** LPCMCI returns the `vibration ↔ risk_index` pair bidirected on 4 of
+  5 seeds; it orients it on one. Report the rate rather than hiding it. The trustworthy proof of
+  confounding is behavioural: intervening on the pump does not deliver the risk reduction a
+  correlation-only model predicts.
+- **Identifiability is now tested, not assumed.** `tests/test_identifiability.py` requires every
+  ground-truth edge to have |partial correlation| ≥ 0.10 given its other parents. The weakest is
+  `pump_rpm → vibration` at 0.175; it measured 0.075 before the vibration gain was raised in the
+  plant. This test catches weak edges but **not aliasing** — `compressor_duty` was an exact copy
+  of `supply_temp` until it was given its own innovation.

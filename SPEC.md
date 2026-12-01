@@ -74,11 +74,11 @@ observed row and a fitted model.
 | ID | Criterion | Test |
 |---|---|---|
 | AC-1 | Nominal operation is safe | `simulate(150, seed=1, fault_rate=0.0)` → `max(risk) < 0.15` — note this is statistical, not absolute: across 100 seeds the p90 is 0.127 and ~5% exceed 0.15 |
-| AC-2 | The clog fault reaches failure | `simulate(600)` → `risk[-1] ≥ 0.85`, `failure_step` set |
+| AC-2 | The clog fault reaches failure | `simulate(600)` → `risk[-1] ≥ 0.85`, `failure_step` set — **margin is thin: 0.888 measured** |
 | AC-3 | Valve is the effective control | valve→100 at t=300 → risk drops ≥ 0.30 |
 | AC-4 | Pump is dominated | pump→2400 improves ≥ 0.15 less than valve **and** costs ≥ 5× more |
 | AC-5 | Discovery recovers the truth | PCMCI+ (primary) on stationary excited data, `simulate(4000, fault_rate=0, drift=False, excite=True)` → precision & recall ≥ 0.80 |
-| AC-6 | The confounder is exposed | the methods differ on `vibration`: LPCMCI marks it confounded, PCMCI+ admits it as a parent. Report the actual table; do not hard-code the PCMCI+ outcome |
+| AC-6 | The confounder is exposed | LPCMCI returns the `vibration ↔ risk_index` pair as **bidirected** (confounded); PCMCI+ leaves it **unoriented** (`x-x`). Neither claims vibration is a cause. The behavioural proof is AC-8: acting on the pump does not buy the risk drop a correlation model predicts. Seed-dependent — LPCMCI orients it on 1 of 5 seeds; report the rate |
 | AC-7 | Predictions are honest | \|predicted − realised Δrisk\| / realised ≤ 0.25 on the learned model vs the oracle |
 | AC-8 | The naive baseline fails | correlation-only recommendation has worse realised risk than the causal one, at any cost |
 | AC-9 | Abstention works | at `τ = 0.05` under a severe fault → `status == "ABSTAIN"`, `action == {}` |
