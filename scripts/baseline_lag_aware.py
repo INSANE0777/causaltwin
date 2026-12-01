@@ -15,7 +15,9 @@ script itself (``core/`` is not touched):
   the same ``p95 <= tau`` acceptance rule, and the same fit seeds 1-20 and
   seed-7 demo state as ``scripts/measure_ac8.py``.
 
-The VAR is fitted on the same 600-step fault trace as the causal model.  Its
+The VAR is fitted on the same 600-step fault trace as the causal model: both
+fits use the identification sweep (``sweep=True``, which spans the actuator
+envelope) rather than the stationary ``excite`` dither discovery uses.  Its
 forecast is a genuine out-of-sample extrapolation: a level VAR on a fault ramp
 is allowed to be wrong, and the realised column says how wrong.  The interval
 uses point coefficients plus correlated residual innovations; coefficients are
@@ -205,7 +207,7 @@ def _search_lag(var: LagAwareVar, state_rows: list[dict[str, float]],
 def _one_seed(args) -> dict:
     seed, graph, state_rows, plant = args
     _, fit_rows, _ = simulate(600, fault_rate=FAULT_RATE, drift=True,
-                              excite=True, seed=seed)
+                              sweep=True, seed=seed)
     last = state_rows[-1]
 
     model = fit(fit_rows, graph)

@@ -1,4 +1,6 @@
+import copy
 import math
+import random
 from dataclasses import replace
 from pathlib import Path
 
@@ -19,6 +21,39 @@ def stationary_rows():
 @pytest.fixture(scope="module")
 def recovered(stationary_rows):
     return run(stationary_rows, "pcmci")
+
+
+@pytest.fixture(scope="module")
+def sweep_model(recovered):
+    # The identification trace: random-dwell levels across the actuator
+    # envelope, fitted on the same recovered graph discovery serves.
+    _, rows, _ = simulate(600, fault_rate=0.0016, drift=True, sweep=True,
+                          seed=27)
+    return fit(rows, recovered)
+
+
+def test_fit_range_covers_the_search_grid(sweep_model):
+    lo, hi = sweep_model.range["valve_pos"]
+    assert lo <= 15.0 and hi >= 95.0, (lo, hi)
+
+
+def test_prediction_at_envelope_edge_matches_the_plant(sweep_model):
+    plant, state, _ = simulate(300)
+    last = state[-1]
+    action = {"valve_pos": 100.0, "pump_rpm": float(last["pump_rpm"])}
+    predicted = ensemble(sweep_model, last, action, 120)[0]
+
+    realised = []
+    for i in range(40):
+        clone = copy.deepcopy(plant)
+        clone.rng = random.Random(1000 + i)
+        rows = clone.run(120, action=action,
+                         fault={"clog": 0.0016})
+        realised.append(float(rows[-1]["failure_risk"]))
+    mean = sum(realised) / len(realised)
+
+    assert abs(predicted - mean) < 0.05, (
+        f"model {predicted:.4f} vs plant {mean:.6f}")
 
 
 def test_fit_uses_only_recovered_parents(stationary_rows):
@@ -182,10 +217,10 @@ def test_ensemble_interval_is_stable_at_the_default_n(stationary_rows, recovered
 
 
 def test_model_keeps_state_during_rollout(recovered):
-    # A fault trace is used because that is the regime the demo runs in; the
-    # self-lag is what keeps filter_clog at its observed level instead of
-    # snapping back to the training mean on step one.
-    _, rows, _ = simulate(600, fault_rate=0.0016, drift=True, excite=True)
+    # The deployed fault trace is used: the sweep spans the actuators while the
+    # fault keeps the clog ramp. The self-lag is what keeps filter_clog at its
+    # observed level instead of snapping back to the training mean on step one.
+    _, rows, _ = simulate(600, fault_rate=0.0016, drift=True, sweep=True)
     m = fit(rows, recovered)
     mean = sum(r["filter_clog"] for r in rows) / len(rows)
     start = rows[399]                      # mid-fault, filter_clog ~0.60
@@ -198,9 +233,10 @@ def test_model_keeps_state_during_rollout(recovered):
 
 
 def test_model_generalises_to_a_held_out_fault_trajectory(recovered):
-    # Fit the parameters on seed 21, then evaluate on seed 7: the graph is
-    # recovered, the fault ramp and the noise are not shared.
-    _, fit_rows, _ = simulate(600, fault_rate=0.0016, drift=True, excite=True,
+    # Fit the parameters on seed 21's identification sweep, then evaluate on
+    # seed 7: the graph is recovered, the fault ramp and the noise are not
+    # shared.
+    _, fit_rows, _ = simulate(600, fault_rate=0.0016, drift=True, sweep=True,
                               seed=21)
     m = fit(fit_rows, recovered)
     _, state, _ = simulate(300)                 # seed 7, held out

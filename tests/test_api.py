@@ -173,16 +173,17 @@ def test_recommend_uses_fitted_rows(client):
 
     # Without `rows=fit_rows`, `search` degenerates to the no-action point and
     # the baseline has zero cost. A populated baseline proves the fit rows
-    # reached the correlation-only model. It reaches the envelope, so it is
-    # compared on the same p95 acceptance statistic, not on its mean.
+    # reached the correlation-only model. It reaches the envelope, and the
+    # sweep fit covers that envelope, so valve 100 is scored at 100 rather
+    # than clipped: the baseline now predicts a lower risk and certifies.
     baseline = rec["baseline"]
     assert baseline["cost"] > 0
     assert baseline["action"] != rec["action"]
     assert baseline["action"]["valve_pos"] == pytest.approx(100.0)
-    assert baseline["predicted_risk"] > rec["predicted_risk"]
+    assert baseline["predicted_risk"] < rec["predicted_risk"]
     assert baseline["cost"] > rec["cost"]
-    assert baseline["predicted_risk_p95"] > rec["tau"]
-    assert baseline["certified"] is False
+    assert baseline["predicted_risk_p95"] <= rec["tau"]
+    assert baseline["certified"] is True
 
 
 def test_recommendation_reports_support(client):
@@ -194,10 +195,11 @@ def test_recommendation_reports_support(client):
         assert rec["support"][name] == pytest.approx([lo, hi], abs=1e-4)
         assert rec["support"][name][0] < rec["support"][name][1]
 
-    # Valve 65 sits just past the fitted edge: flagged in the payload, but
-    # under the UI's 1.05 tolerance, so the hero renders it as a normal number.
-    assert rec["within_support"] is False
-    assert 1.0 < rec["extrapolation_factor"] < 1.05
+    # The sweep fit covers the search envelope: the recommendation is inside
+    # the fitted range and needs no extrapolation.
+    assert rec["within_support"] is True
+    assert rec["extrapolation_factor"] == pytest.approx(1.0)
+    assert rec["support"]["valve_pos"] == pytest.approx([10.0, 100.0])
 
     # The baseline carries its own annotation over the same fitted ranges.
     assert rec["baseline"]["support"] == rec["support"]
@@ -205,26 +207,25 @@ def test_recommendation_reports_support(client):
         "support", "within_support", "extrapolation_factor"}
 
 
-def test_extrapolated_action_is_flagged(client):
+def test_envelope_edge_is_within_support(client):
     rec = client.post("/recommend", json={}).json()
     baseline = rec["baseline"]
 
-    # The correlation-only action brute-forces the valve to 100, far outside
-    # the fitted band: the mean is clipped there, so the factor must say so.
+    # The correlation-only action brute-forces the valve to 100. The sweep fit
+    # reaches that edge, so even the baseline is inside support: no clipping,
+    # no extrapolation factor.
     assert baseline["action"]["valve_pos"] == pytest.approx(100.0)
-    assert baseline["within_support"] is False
-    assert baseline["extrapolation_factor"] > 2
+    assert baseline["within_support"] is True
+    assert baseline["extrapolation_factor"] == pytest.approx(1.0)
 
     applied = client.post("/apply", json={"action": rec["action"]}).json()
-    assert applied["baseline_within_support"] is False
-    assert applied["baseline_extrapolation_factor"] > 2
-    assert applied["baseline_extrapolation_factor"] == pytest.approx(
-        baseline["extrapolation_factor"], abs=1e-6)
+    assert applied["baseline_within_support"] is True
+    assert applied["baseline_extrapolation_factor"] == pytest.approx(1.0)
     assert applied["baseline_support"] == baseline["support"]
 
-    # The applied recommendation is the same barely-outside action.
-    assert applied["within_support"] is False
-    assert applied["extrapolation_factor"] < 1.05
+    # The applied recommendation is inside support too.
+    assert applied["within_support"] is True
+    assert applied["extrapolation_factor"] == pytest.approx(1.0)
 
 
 def test_action_inside_fitted_range_is_not_flagged(client):
@@ -235,8 +236,8 @@ def test_action_inside_fitted_range_is_not_flagged(client):
     assert applied["extrapolation_factor"] == 1.0
     lo, hi = applied["support"]["valve_pos"]
     assert lo <= inside["valve_pos"] <= hi
-    # Each action is judged on its own: the baseline is still outside.
-    assert applied["baseline_within_support"] is False
+    # Each action is judged on its own; the baseline now also fits.
+    assert applied["baseline_within_support"] is True
 
 
 def test_optimiser_sees_observed_channels_only(monkeypatch):
@@ -297,15 +298,14 @@ def test_apply_returns_both_realised_risks(client):
     assert applied["within_ceiling"] is True
     assert applied["reason"] is None
 
-    # The honest contrast after the envelope widened. The baseline brute-forces
-    # to valve 100 and wins on realised risk on this fixture, so "the causal one
-    # is safer" is no longer true. What the test can and must hold: the causal
-    # action is certified in advance (p95 <= tau) and costs less; the baseline
-    # is uncertified in advance (p95 > tau) at 4.5x the price.
+    # The honest result at full support: both sides certify, and the baseline
+    # brute-forces valve 100 and wins on realised risk. The causal action is
+    # still the cheap one. (Before the sweep fit, the baseline's valve-100
+    # prediction was clipped to the 64.75 edge and it looked uncertified.)
     assert applied["predicted_risk_p95"] <= applied["tau"]
     assert applied["certified"] is True
-    assert applied["baseline_predicted_risk_p95"] > applied["tau"]
-    assert applied["baseline_certified"] is False
+    assert applied["baseline_predicted_risk_p95"] <= applied["tau"]
+    assert applied["baseline_certified"] is True
     assert applied["baseline_cost"] > applied["cost"]
     assert applied["baseline_realised_risk"] < applied["realised_risk"]
 
@@ -334,8 +334,10 @@ def test_apply_abstain_guard(client):
         assert payload["baseline_realised_risk"] is None
         assert payload["certified"] is None
         assert payload["within_ceiling"] is None
-        assert payload["baseline_predicted_risk_p95"] > payload["tau"]
-        assert payload["baseline_certified"] is False
+        # The forced abstention is the causal status only: at full support the
+        # correlation-only baseline is itself certified.
+        assert payload["baseline_predicted_risk_p95"] <= payload["tau"]
+        assert payload["baseline_certified"] is True
         assert "ABSTAIN" in payload["reason"]
     finally:
         CACHE.rec.status = original

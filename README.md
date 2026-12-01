@@ -1,12 +1,12 @@
 ![CausalTwin](docs/hero.png)
 
-*26.2% risk now → 11.3% after a ₹10.0 valve change, against a 30% ceiling. `Apply` runs both the causal recommendation and the correlation-only baseline on the plant: the certified move realises 10.2%; the uncertified ₹45 brute force realises 0.006%.*
+*26.2% risk now → 8.5% after a ₹10.0 valve change, against a 30% ceiling. `Apply` runs both the causal recommendation and the correlation-only baseline on the plant: the cheap move realises 10.2%; the ₹45 valve-100 brute force realises 0.006% — the model now predicts that too, so both certify.*
 
 A causal digital twin that finds the cheapest change which stops a machine failing — and proves it by applying it.
 
-> **Across 20 fit seeds: recommends a ₹10.0 valve change on 14, abstains on 6.** Of 100 plant noise realisations of that action, **98 clear the 30% ceiling** — the guarantee is strong, not absolute, and the two failures are disclosed below.
+> **Across 20 fit seeds: recommends a ₹10.0 valve change on all 20.** Of 100 plant noise realisations of that action, **98 clear the 30% ceiling** — the guarantee is strong, not absolute, and the two failures are disclosed below.
 
-*One instance: predicted 11.3% (p95 25.8%), realised 10.2%. The correlation-only model's ₹45 action is certifiable on 8 of 20 seeds; the certified-vs-uncertified contrast the screenshot shows holds on 6 of 20, so the rate is reported rather than the best case.*
+*One instance: predicted 8.5% (p95 17.9%), realised 10.2%. The correlation-only model's ₹45 action is also certifiable — on all 20 seeds. The old certified-vs-uncertified contrast was an artefact of fitting on a narrow dither band; with a fit that spans the envelope it holds on 0 of 20.*
 
 ```bash
 uv run uvicorn app.api:app --port 8010
@@ -39,22 +39,23 @@ The search reads the fitted model and the last observed row, never the simulator
 | Claim | How it is verified |
 |---|---|
 | **Ground truth.** 16 of the 16 observable edges recovered, 0 false directed claims. SHD 0 directed / 3 all. Precision 1.00 directed / 0.84 all. Recall 1.00. | `core/discover.py` scores the graph against `GT_EDGES`, the simulator's declared 18-edge graph over 12 observed variables and 1 latent confounder. `tests/test_discover.py::test_recovers_truth` fails below precision or recall 0.80. The 3 in the all-edge SHD are unresolved links, not invented edges. |
-| **Held-out prediction.** Δrisk relative error 0.019–0.410 at 120 steps across 5 fit seeds. The model is optimistic by ≈0.05. | The graph is recovered once on the seed-7 stationary trace; parameters are fitted on seeds 21–25 and evaluated at seed 7, step 300. The per-seed table is `docs/spike-lpcmci.md` §AC-7. |
-| **Realised vs predicted.** 11.3% predicted (p95 25.8%), 10.2% realised after 120 steps, for ₹10.0. | `POST /apply` steps a deep copy of the cached plant for 120 steps with the valve pinned and returns `predicted_risk`, `predicted_risk_p95` and `realised_risk` in one response. `tests/test_api.py` covers the endpoint. |
-| **Baseline comparison.** Correlation-only opens the valve to 100 for ₹45.0 — 4.5× the cost — predicting 11.6% with p95 30.3%, above the ceiling, so it is *not certified*. It realises 0.006% by brute force, and could not have promised it. **Across 20 fit seeds:** our action is certified on 14, the baseline's on 8. | The same `/apply` response runs the baseline on a second clone and returns `baseline_realised_risk`, `baseline_predicted_risk_p95` and `cost_ratio`. The baseline is the argmin over the same candidate set of an unrestricted regression of risk on all observed variables (`core/optimize.py::_correlation_action`). The 20-seed table is `scripts/measure_ac8.py`. |
+| **Held-out prediction.** Δrisk relative error 0.152–0.509 at 120 steps across 5 fit seeds. At the recommended action the model is optimistic by ≈0.06. | The graph is recovered once on the seed-7 stationary trace; parameters are fitted on the identification sweep for seeds 21–25 and evaluated at seed 7, step 300. The per-seed table is `docs/spike-lpcmci.md` §Sweep-fit identification. |
+| **Realised vs predicted.** 8.5% predicted (p95 17.9%), 10.2% realised after 120 steps, for ₹10.0. | `POST /apply` steps a deep copy of the cached plant for 120 steps with the valve pinned and returns `predicted_risk`, `predicted_risk_p95` and `realised_risk` in one response. `tests/test_api.py` covers the endpoint. |
+| **Baseline comparison.** Correlation-only opens the valve to 100 for ₹45.0 — 4.5× the cost — predicting 0.005% with p95 0.013%, so it *certifies*; it realises 0.006%. **Across 20 fit seeds:** both actions certify on 20/20. The causal action remains the cheapest certified move. | The same `/apply` response runs the baseline on a second clone and returns `baseline_realised_risk`, `baseline_predicted_risk_p95` and `cost_ratio`. The baseline is the argmin over the same candidate set of an unrestricted regression of risk on all observed variables (`core/optimize.py::_correlation_action`). The 20-seed table is `scripts/measure_ac8.py`. |
 
 ## What this does not do
 
 - **The plant was rebuilt to be discoverable:** every edge is lagged, the risk index is linear, and the latent is white. `precision 1.00` is partly a property of that design, not of the method alone.
 - **The confounder changes the graph, not the recommendation.** `vibration ↔ risk_index` is contemporaneous (lag 0), and the structural model consumes only lagged recovered edges, so PCMCI+ and LPCMCI produce an identical model and an identical action. Exposing the latent is a discovery result that a judge can verify; it does not alter the decision. Claiming otherwise would be false.
-- **The baseline usually wins on realised risk.** Across 20 fit seeds the correlation-only model reaches a lower realised risk on 18 of 20 — brute force works. What it cannot do is certify in advance: its action is certifiable on 8 of 20 seeds against our 14, at 4.5× the cost. The certified-vs-uncertified contrast the demo shows holds on 6 of 20 seeds, so it is reported as a rate, not a property.
-- **AC-7 fails as a point-prediction metric.** Δrisk relative error reaches 0.41 across fit seeds. Over 100 plant noise realisations the model is optimistic by 3.5 risk points (relative −23.8%), and that bias is stable (SE 0.006) — so this is model bias, not measurement noise. The system accepts an action on its p95 rather than pretending the point forecast is accurate.
-- **AC-8 is a minority case.** The specific seed the UI serves (27) was chosen because it exhibits the contrast; 30% of seeds do.
-- **The model is biased optimistic by 3.5 risk points.** Over 100 plant noise realisations at the recommended action: predicted 11.3%, mean realised 14.9%. The interval is *not* under-dispersed (ensemble sd 0.075 vs plant 0.060, 1.25×) and its upper tail is nearly exact (p95 25.8% vs plant 26.0%), but 97.5% of that width is bootstrap coefficient variance — the residual term alone is 5.1× too narrow, so a model with tighter coefficients would be badly under-dispersed. The bootstrap is masking a defect, not fixing it.
-- **Predictions outside the fitted range are extrapolations, and the mean does not extrapolate.** The model is fitted on valve 44.5–64.75; the recommendation at 65 sits 0.25 outside it (inflation factor 1.013). Beyond that the *interval* widens but the *mean* is clipped to the nearest fitted value, so the correlation baseline's valve-100 action is scored as if it were 64.75: our model says 11.7% where the plant gives 0.006%. That figure is an extrapolation the plant contradicts, and the screen does not yet mark it as such.
-- **A lag-aware baseline is a much stronger opponent.** An unrestricted VAR with lags 0–2 certifies **every** seed and beats this model on realised risk on 11 of 20 (ties 6, loses 3). AC-8's claim therefore belongs to the *correlation-only* baseline specifically, not to naive baselines in general. Its own certificate is imperfect too: one of its certified actions realised 0.558 against a 0.30 ceiling.
-- **Six of twenty fit seeds abstain**, because the rule cannot certify an action at 95% confidence even where acting would have been safe. The rule prefers a certified action to a cheaper or more effective one.
-- **The countdown is a model forecast, not an oracle read:** median 5:08 against a true 3:15, and 13 of 50 runs never cross within 10 minutes. The UI labels it "not an oracle read".
+- **The baseline wins on realised risk, and it can now certify.** Across 20 fit seeds the correlation-only model reaches a lower realised risk on 20 of 20 — brute force works. With the sweep fit both actions certify on 20/20; the causal action is still the cheap one, at 4.5× less cost. The old certified-vs-uncertified contrast was a property of the narrow fit, not of the baseline.
+- **AC-7 fails as a point-prediction metric.** Δrisk relative error reaches 0.51 across fit seeds. Over 100 plant noise realisations at the recommended action the model is optimistic by 6.4 risk points (relative −43.0%), and that bias is stable (SE 0.006) — so this is model bias, not measurement noise. The system accepts an action on its p95 rather than pretending the point forecast is accurate.
+- **AC-8's contrast is gone.** With the fit spanning the envelope, the correlation-only baseline's valve-100 action is scored at 100 and certifies on 20 of 20 seeds; the certified-vs-uncertified contrast holds on 0 of 20. The old 6/20 came from clipping valve 100 to the 64.75 dither edge, where the model said 11.7% against a plant 0.006%.
+- **The sweep fit trades interior accuracy for coverage.** Prediction error at valve 55 is 0.166 absolute (was 0.121) and at 65 0.064 (was 0.035); at 40, 80 and 100 it improves sharply (0.128 → 0.032, 0.107 → 0.003, 0.116 → 0.0001). The mid-range is where the model is weakest, and the recommended valve-65 move sits there.
+- **The model is biased optimistic by 6.4 risk points.** Over 100 plant noise realisations at the recommended action: predicted 8.5%, mean realised 14.9%. The interval is now *under*-dispersed (ensemble sd 0.043 vs plant 0.060, 0.72×) and its upper tail no longer covers the plant (p95 17.9% vs 26.0%). 95.8% of the width is still bootstrap coefficient variance; the residual term alone is 7.0× too narrow. The wider fit fixed the mean at the edge and made the interval at the recommendation less conservative.
+- **The support now covers the search envelope.** The model is fitted on valve 10–100 and pump 1800–2400; the recommendation (65) and the correlation baseline (100) are both inside support, extrapolation factor 1.0. At valve 100 the model says 0.005% against the plant's 0.006-0.009%. There is no in-envelope action left to clip, so the old 11.7%-versus-0.006% contradiction is gone.
+- **A lag-aware baseline is a much stronger opponent.** An unrestricted VAR with lags 0–2 certifies **every** seed and, on the sweep fit, beats this model on realised risk on 20 of 20 (median difference −0.065). Its action is typically valve 70 at ₹15. AC-8's claim belongs to the *correlation-only* baseline specifically, and even there only to the old narrow fit.
+- **No fit seed abstains on the demo fixture now**, because the sweep fit can certify a strong action. Abstention still fires on a severe late-fault state, where even valve 100 cannot bring the horizon p95 under 0.05.
+- **The countdown is a model forecast, not an oracle read:** median 4:23 against a true 3:15, and 11 of 50 runs never cross within 10 minutes. The UI labels it "not an oracle read".
 - **LPCMCI is marked experimental** in tigramite's own documentation. It is used only as the latent-confounder contrast; PCMCI+ is primary.
 - **The confounder is white noise by construction.** A persistent latent puts a directed lagged proxy into the observed projection that no latent-aware method can distinguish from a cause, so the confounding demo holds for a memoryless latent only.
 - **One plant, one failure mode, one screen.** No multi-plant, no persistence, no auth.
@@ -70,13 +71,14 @@ bootstrap draw, countdown and ensemble uses a fixed seed. Run from the repo root
 # 1. Nominal calibration -> calib.json (seed 11, two 300-step passes)
 uv run python -m sim.calibrate                  # 0.2 s
 
-# 2. Serve. State seed 7, discovery seed 7 (3,000 steps), fit seed 27, countdown seed 0.
+# 2. Serve. State seed 7, discovery seed 7 (3,000 steps), fit seed 27 on the
+#    identification sweep, countdown seed 0.
 uv run uvicorn app.api:app --port 8010
 # /state and /graph answer in ~3 s; /recommend when the warm thread ends, ~46 s measured
 
 # 3. The recommendation
 curl -s -X POST http://127.0.0.1:8010/recommend
-# status RECOMMEND · valve_pos 65.0 · predicted_risk 0.113305 · p95 0.257811 · cost 10.0
+# status RECOMMEND · valve_pos 65.0 · predicted_risk 0.084755 · p95 0.178986 · cost 10.0
 
 # 4. The closed loop: recommendation and correlation baseline, 120 steps each
 curl -s -X POST http://127.0.0.1:8010/apply -H "Content-Type: application/json" -d '{}'
@@ -85,8 +87,8 @@ curl -s -X POST http://127.0.0.1:8010/apply -H "Content-Type: application/json" 
 # 5. Discovery score (PCMCI+ 0.9 s, LPCMCI 4.2 s at T=4000, 12 variables, tau_max=2)
 uv run pytest tests/test_discover.py -q         # 9 passed, ~21 s
 
-# 6. All 68 acceptance tests
-uv run pytest -q                                # 68 passed, ~3 min 24 s
+# 6. All 81 tests
+uv run pytest -q                                # 81 passed, ~1 min 39 s
 ```
 
 ## Stack

@@ -27,12 +27,19 @@ direction to recover — PCMCI+ can only report it undirected — so a plant tha
 demands one asks for something no method can deliver. The only remaining
 contemporaneous parents are the hidden `maint_age`, which must stay un-lagged
 to be a genuine confounder.
+
 `risk_index` is the linear outcome (`failure_risk = sigmoid(risk_index)`);
 discovery uses the linear channel because ParCorr assumes linear-Gaussian
 data, and the sigmoid stays for the UI, the countdown and the economics.
 Every AR(1) driver has phi <= 0.85: at 0.98 the effective sample size is ~80
 and spurious reverse edges appear. Innovation sd is rescaled to hold the
 stationary variance, so the variability floors still pass.
+
+v5: `sweep` is the identification excitation, separate from `excite`.
+Discovery needs a stationary trace, so `excite` is untouched. Identification
+needs range coverage, so `sweep` holds a random-dwell multi-level sequence with
+each actuator drawing independently from its full grid: the fitted model then
+sees the envelope the optimiser searches, instead of a +/- dither band.
 """
 
 from __future__ import annotations
@@ -103,6 +110,18 @@ VALVE_DITHER_BOUND = 20.0
 PUMP_DITHER_BOUND = 200.0
 
 # actuator travel limits live in core/cost_model.py and are re-exported above
+
+# Identification excitation: a random-dwell multi-level sequence over the whole
+# envelope. Levels are held for a block, so within-block variation cannot bias
+# the regression through measurement error, and the random dwell (rather than a
+# shared period) keeps the two actuators decorrelated and breaks lag
+# collinearity. Valve and pump draw independently.
+SWEEP_LEVELS = {
+    "valve_pos": (10.0, 25.0, 40.0, 55.0, 70.0, 85.0, 100.0),
+    "pump_rpm": (1800.0, 1950.0, 2100.0, 2250.0, 2400.0),
+}
+SWEEP_DWELL = (8, 20)
+SWEEP_EVENTS = {"valve_pos": "valve_adjusted", "pump_rpm": "pump_adjusted"}
 
 
 def _load_calib(allow_bootstrap: bool = False) -> dict[str, dict[str, float]]:
@@ -194,6 +213,7 @@ class Plant:
     noise: float = 0.01
     drift: bool = True
     excite: bool = False
+    sweep: bool = False
     allow_bootstrap: bool = False
 
     def __post_init__(self) -> None:
@@ -212,6 +232,8 @@ class Plant:
         self.hist: list[dict[str, float]] = []
         self.fixed: dict[str, float] = {}   # do()-style pinned actuators
         self.events: list[dict] = []
+        self.sweep_left = 0                 # steps left in the current block
+        self.sweep_level: dict[str, float] = {}
         # every AR driver starts in its stationary distribution: no warm-up
         self.ambient = _ar_start(NOMINAL["ambient_temp"], AMBIENT_AR, self.rng)
         self.load = _ar_start(NOMINAL["load"], LOAD_AR, self.rng)
@@ -232,6 +254,22 @@ class Plant:
         phi, sd = ar
         return _clamp(centre + phi * (prev - centre) + self.rng.gauss(0.0, sd),
                       centre - bound, centre + bound)
+
+    def _sweep(self, prev: dict[str, float]) -> tuple[float, float]:
+        """Hold each actuator at a grid level for a random block.
+
+        At each boundary every actuator draws its own level, so valve and pump
+        are decorrelated by construction and the dwell length is not shared.
+        """
+        if self.sweep_left <= 0:
+            self.sweep_left = self.rng.randint(*SWEEP_DWELL)
+            for name, levels in SWEEP_LEVELS.items():
+                level = float(self.rng.choice(levels))
+                if level != self.sweep_level.get(name, prev[name]):
+                    self.events.append({"t": self.t, "type": SWEEP_EVENTS[name]})
+                self.sweep_level[name] = level
+        self.sweep_left -= 1
+        return self.sweep_level["valve_pos"], self.sweep_level["pump_rpm"]
 
     def step(self, action: dict[str, float] | None = None,
              fault: dict[str, float] | None = None) -> dict[str, float]:
@@ -264,7 +302,8 @@ class Plant:
         s["filter_clog"] = _clamp(NOMINAL["filter_clog"] + self.clog_drift + self.clog_noise, 0, 0.98)
 
         # actuators: a pinned (intervened) value beats a requested action,
-        # which beats the excitation dither, which beats holding position.
+        # which beats the identification sweep, which beats the excitation
+        # dither, which beats holding position.
         if action:
             valve = _clamp(action.get("valve_pos", prev["valve_pos"]), 0, 100)
             pump = action.get("pump_rpm", prev["pump_rpm"])
@@ -272,6 +311,8 @@ class Plant:
                 self.events.append({"t": self.t, "type": "valve_adjusted"})
             if "pump_rpm" in action and pump != prev["pump_rpm"]:
                 self.events.append({"t": self.t, "type": "pump_adjusted"})
+        elif self.sweep:
+            valve, pump = self._sweep(prev)
         elif self.excite:
             valve = self._dither(prev["valve_pos"], NOMINAL["valve_pos"],
                                  VALVE_DITHER, VALVE_DITHER_BOUND)
@@ -343,7 +384,7 @@ class Plant:
 
 # ---------------------------------------------------------------------------
 def simulate(steps: int = 600, *, fault_rate: float = 0.0016, fault_from: int = 120,
-             drift: bool = True, excite: bool = False,
+             drift: bool = True, excite: bool = False, sweep: bool = False,
              action_at: int | None = None, action: dict[str, float] | None = None,
              seed: int = 7) -> tuple[Plant, list[dict[str, float]], list[dict]]:
     """Run the clog scenario, optionally applying a control change mid-run.
@@ -352,12 +393,17 @@ def simulate(steps: int = 600, *, fault_rate: float = 0.0016, fault_from: int = 
     ramps are frozen and only the zero-mean process noise and the excitation
     dither drive the plant.
 
-    An explicit `action` replaces the excitation dither for *every* actuator,
-    so an actuator the action does not mention holds its last position rather
-    than dithering. /apply relies on this: it pins one actuator and expects
-    the rest to freeze.
+    `excite` is the stationary dither discovery and the demo need. `sweep` is
+    the random-dwell multi-level sequence identification needs: it spans the
+    actuator envelope so the fitted model's range covers the searched grid.
+    They are different traces for different purposes and are never combined.
+
+    An explicit `action` replaces the excitation for *every* actuator, so an
+    actuator the action does not mention holds its last position rather than
+    dithering or sweeping. /apply relies on this: it pins one actuator and
+    expects the rest to freeze.
     """
-    plant = Plant(seed=seed, drift=drift, excite=excite)
+    plant = Plant(seed=seed, drift=drift, excite=excite, sweep=sweep)
     rows: list[dict[str, float]] = []
     fault_start = max(1, fault_from)
     for t in range(1, steps + 1):

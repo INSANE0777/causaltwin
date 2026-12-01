@@ -252,8 +252,11 @@ def _finish_warm(oracle, discovery_rows: list[dict[str, float]]) -> None:
 
         # A fault-carrying trace keeps the clog ramp in the fitted AR term
         # (core/model.py: fitting on the stationary trace loses the demo regime).
+        # The fit trace sweeps the actuator envelope rather than dithering:
+        # identification needs range coverage, and `excite`'s +/- dither band
+        # cannot support the optimiser's grid. Discovery and demo keep `excite`.
         _, fit_rows, _ = oracle.simulate(
-            600, fault_rate=FAULT_RATE, drift=True, excite=True, seed=FIT_SEED)
+            600, fault_rate=FAULT_RATE, drift=True, sweep=True, seed=FIT_SEED)
         CACHE.fit_rows = fit_rows
         model = fit(fit_rows, CACHE.graph)
         CACHE.model = model

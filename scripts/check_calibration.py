@@ -10,7 +10,8 @@ This script measures that on the deployed fixture:
 * graph  - PCMCI+ on ``simulate(3000, fault_rate=0.0, drift=False,
            excite=True)`` (the app's discovery trace);
 * model  - ``fit`` on ``simulate(600, fault_rate=0.0016, drift=True,
-           excite=True, seed=27)``;
+           sweep=True, seed=27)``: the identification trace sweeps the
+           actuator envelope rather than dithering around the setpoint;
 * state  - ``simulate(300)`` (seed 7), decision at ``rows[-1]``;
 * actions- ``do(valve=65)`` (the demo move) and ``do(valve=100)`` (the
            extrapolated region), pump pinned at its observed setting.
@@ -67,7 +68,7 @@ def _setup():
     graph = score(run(discovery, "pcmci"), GT_EDGES)
     plant, state_rows, _ = simulate(STATE_STEPS)
     _, fit_rows, _ = simulate(600, fault_rate=FAULT_RATE, drift=True,
-                              excite=True, seed=FIT_SEED)
+                              sweep=True, seed=FIT_SEED)
     return fit(fit_rows, graph), plant, state_rows
 
 

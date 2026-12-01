@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 
@@ -32,6 +33,39 @@ def test_drift_flag_controls_the_ramps():
 
     assert abs(ramp(still)) < 0.03
     assert ramp(moving) > 0.08
+
+def test_sweep_covers_the_actuator_envelope():
+    _, rows, _ = simulate(600, fault_rate=0.0016, drift=True, sweep=True)
+    valve = [r["valve_pos"] for r in rows]
+    pump = [r["pump_rpm"] for r in rows]
+
+    assert abs(min(valve) - 10.0) <= 5.0
+    assert abs(max(valve) - 100.0) <= 5.0
+    assert abs(min(pump) - 1800.0) <= 100.0
+    assert abs(max(pump) - 2400.0) <= 100.0
+
+
+def test_sweep_levels_are_decorrelated():
+    _, rows, _ = simulate(600, fault_rate=0.0016, drift=True, sweep=True)
+    valve = [r["valve_pos"] for r in rows]
+    pump = [r["pump_rpm"] for r in rows]
+
+    mean_v = sum(valve) / len(valve)
+    mean_p = sum(pump) / len(pump)
+    num = sum((v - mean_v) * (p - mean_p) for v, p in zip(valve, pump))
+    den = ((sum((v - mean_v) ** 2 for v in valve) ** 0.5)
+           * (sum((p - mean_p) ** 2 for p in pump) ** 0.5))
+    assert abs(num / den) < 0.4
+
+
+def test_sweep_does_not_change_the_demo_trace():
+    # Hash measured on HEAD before `sweep` existed: the flag must not perturb
+    # the RNG stream of the stationary excite trace discovery and the demo use.
+    _, rows, _ = simulate(600, seed=7, excite=True)
+    assert hashlib.sha256(
+        json.dumps(rows, sort_keys=True).encode()).hexdigest() == (
+        "770bb47e7fc54869f3d9e7aded3e95e6248b2708b0899f3d6fb3baf05315d75a")
+
 
 def test_actuators_move_when_excited():
     _, rows, _ = simulate(600, fault_rate=0.0, drift=False, excite=True)

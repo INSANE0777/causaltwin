@@ -83,9 +83,9 @@ observed row and a fitted model.
 | AC-4 | Pump is dominated | pump→2400 improves ≥ 0.15 less than valve **and** costs ≥ 5× more |
 | AC-5 | Discovery recovers the truth | **PARTIAL.** PCMCI+ (primary) on stationary excited data → precision & recall ≥ 0.80. **Fails the bar on 3 of 10 seeds.** Precision, seeds 7–16: 1.000, 0.889, 1.000, 0.833, 0.750, 0.833, 0.833, 0.889, 0.789, 0.762 — range **0.750–1.000**, median **0.833**, minimum **0.750** (corrected after measurement; the draft claimed 0.789–1.000 with two failures). The UI currently shows the best seed; it must show the median and the minimum |
 | AC-6 | The confounder is exposed | LPCMCI returns the `vibration ↔ risk_index` pair as **bidirected** (confounded); PCMCI+ leaves it indeterminate. Neither claims vibration is a cause. The behavioural proof is AC-8. Seed-dependent: LPCMCI fails to mark the pair on 2 of 10 seeds (5, 10). **Confounded pairs are scored** — an invented bidirected edge counts against precision |
-| AC-7 | Predictions are honest | **FAILS as a point-prediction metric.** Δrisk relative error across 5 held-out fit seeds: 0.114–0.410 (60 steps), 0.019–0.410 (120 steps); two seeds exceed 0.25 at either horizon. The model is systematically optimistic by ≈0.05. This is disclosed, not hidden — see AC-14 for the criterion that does hold |
-| AC-14 | The recommendation is sound | **When `status == "RECOMMEND"`, realised risk ≤ τ — 98 of 100 times, not always.** Over 100 plant noise realisations of the same action, 2 exceed τ (realised sd 0.0585, mean 0.1486 against predicted 0.1133). The guarantee is strong, not absolute; the two failures are the honest bound |
-| AC-8 | The correlation-only baseline cannot certify | The **correlation-only** recommendation is **not certified** (`p95 > τ`) on 12 of 20 seeds and costs more than the causal one. Measured over 20 fit seeds: causal certifies 14/20, correlation-only 8/20, cost ratio 4.5×, and the full contrast holds on 6/20. This does **not** extend to lag-aware baselines: an unrestricted VAR with lags 0–2 certifies 20/20 and beats the causal model on realised risk 11/20, so the claim is specific to a same-step regression, not to naive models in general |
+| AC-7 | Predictions are honest | **FAILS as a point-prediction metric.** Δrisk relative error across 5 held-out fit seeds on the sweep fit: 0.024–1.084 (60 steps), 0.152–0.509 (120 steps); three seeds exceed 0.25 at 120. At the recommended action the model is optimistic by 6.4 risk points (43%). This is disclosed, not hidden — see AC-14 for the criterion that does hold |
+| AC-14 | The recommendation is sound | **When `status == "RECOMMEND"`, realised risk ≤ τ — 98 of 100 times, not always.** Over 100 plant noise realisations of the same action, 2 exceed τ (realised sd 0.0585, mean 0.1486 against predicted 0.0848). The guarantee is strong, not absolute; the two failures are the honest bound |
+| AC-8 | The correlation-only baseline cannot certify | **FAILS — the contrast was an artefact of the narrow fit.** With the sweep fit the correlation-only baseline's valve-100 action is scored at 100, predicts 0.005% (plant 0.006-0.009%) and **certifies on 20 of 20 seeds**; the causal action also certifies 20/20, and the contrast holds on **0 of 20**. The causal action is still the cheapest certified one (valve 65, ₹10) against the baseline's ₹45. The old 6/20 contrast came from clipping valve 100 to the 64.75 dither edge, where the model said 11.7% against a plant 0.006%. This does not extend to lag-aware baselines either: an unrestricted VAR with lags 0–2 certifies 20/20 and beats the causal model on realised risk 20/20 |
 | AC-9 | Abstention works | at `τ = 0.05` under a severe fault → `status == "ABSTAIN"`, `action == {}` |
 | AC-10 | No actuator change costs zero | `cost(base) == 0.0` |
 | AC-11 | The graph is dynamic | edge **strength** (not only presence) differs between an early and a late window, measured on an excited trace |
@@ -97,7 +97,7 @@ observed row and a fitted model.
 ## 4. Architecture
 
 ```
-sim/plant.py        oracle: SCM, GT_EDGES, dither, events, slow sensor, cost model
+sim/plant.py        oracle: SCM, GT_EDGES, dither, identification sweep, events, slow sensor, cost model
 sim/calibrate.py    nominal mean/std -> calib.json
 core/discover.py    LPCMCI (PAG) + PCMCI+ baseline; sliding window; SHD scoring
 core/model.py       LEARNED structural model: fit on recovered parents, roll forward, ensemble
@@ -114,8 +114,11 @@ UI → `/apply` → `plant` (oracle) → realised.
 ```python
 # sim/plant.py
 simulate(steps=600, *, fault_rate=0.0016, fault_from=120, drift=True, excite=False,
-         action_at=None, action=None, seed=7) -> tuple[Plant, list[dict], list[dict]]
+         sweep=False, action_at=None, action=None, seed=7)
+    -> tuple[Plant, list[dict], list[dict]]
     # returns (plant, rows, events); drift=False + fault_rate=0 gives a stationary trace
+    # excite = stationary dither for discovery/demo; sweep = random-dwell
+    # multi-level identification trace spanning the actuator envelope
 
 # sim/calibrate.py
 calibrate(steps=300, seed=11) -> dict[str, dict[str, float]]     # writes calib.json

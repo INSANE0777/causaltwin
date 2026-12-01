@@ -139,6 +139,11 @@ change rather than a changed edge set.
 
 ## AC-7 — parameter uncertainty, robust acceptance, and the horizon
 
+> **Pre-v5 fit.** The tables below were measured with parameters fitted on
+> `excite=True`. The deployed fit now uses `sweep=True` (an identification
+> trace spanning the actuator envelope); the re-measurement is in
+> §Sweep-fit identification (v5) at the end of this document.
+
 Three changes were measured together. `fit` now bootstraps the regression rows:
 50 seeded resamples of the lag-aligned design, refitted with the same recovered
 parents. The resampled unit is the regression row (response plus its own `t-1`
@@ -226,6 +231,11 @@ made; the other two are abstentions, not unsafe recommendations. The horizon
 decision is **120**; 60 was measured and rejected above.
 
 ## AC-8 — how often the contrast holds
+
+> **Pre-v5 fit.** The table below is the `excite=True` measurement (6/20
+> contrast). The current `scripts/measure_ac8.py` fits on `sweep=True`; the
+> re-measured contrast is **0/20** because the baseline's valve-100 action is
+> now scored at 100 and certifies. See §Sweep-fit identification (v5).
 
 AC-8's fixture claim was cited from seed 27, which was selected because it shows the
 contrast. `scripts/measure_ac8.py` repeats the configuration `app/api.py` runs — graph
@@ -324,6 +334,11 @@ shorter trace adds one indeterminate link, which `shd_all` charges and the AC-5 
 not.
 
 ## Interval calibration and a lag-aware baseline
+
+> **Pre-v5 fit.** The numbers below use the `excite=True` fit. Re-measured on
+> the sweep fit, the recommendation's interval is now **under-dispersed**
+> (sd ratio 0.72, p95 17.9% against the plant's 26.0%) while AC-14 still holds
+> at 2/100 over noise seeds. See §Sweep-fit identification (v5).
 
 Two reviewer measurements, run on the deployed fixture. Scripts:
 `scripts/check_calibration.py` and `scripts/baseline_lag_aware.py`. Neither
@@ -441,3 +456,141 @@ and realises 0.5579 against the 0.4968 hold. Its certificate is not free, but
 the AC-8 claim that the naive baseline cannot certify does not survive a
 lag-aware baseline, and neither does a claim that it necessarily loses on
 realised risk.
+
+## Sweep-fit identification (v5) — before/after
+
+Discovery needs stationarity, so the `excite=True` dither trace is unchanged.
+Identification needs range coverage, so every *fit* trace now uses `sweep=True`:
+a random-dwell multi-level sequence (block length uniform 8-20 steps, drawn from
+the plant RNG; valve levels 10/25/40/55/70/85/100; pump levels
+1800/1950/2100/2250/2400; each actuator draws independently). Levels are held
+within a block, so measurement error does not bias the regression, and the
+random dwell breaks lag collinearity. `simulate(600, seed=7, excite=True)` is
+byte-identical to the pre-change trace (hash
+`770bb47e7fc5...5315d75a`), and `calib.json` is unchanged
+(SHA-256 `c7970393a6c1...9e8e364d`).
+
+All "after" numbers below fit on `simulate(600, fault_rate=0.0016, drift=True,
+sweep=True, seed=27)` unless stated; `app/api.py`, `scripts/measure_ac8.py`,
+`scripts/check_calibration.py` and `scripts/baseline_lag_aware.py` were changed
+together.
+
+| | before | after |
+|---|---|---|
+| fitted valve range | 45.6-64.75 | **10.0-100.0** |
+| fitted pump range | 2007.5-2207.6 | **1800-2400** |
+| extrapolation factor, recommendation | 1.013 | **1.000** |
+| extrapolation factor, baseline action | 2.84 | **1.000** |
+| recommendation action / cost | valve 65 / 10.0 | valve 65 / 10.0 |
+| predicted / realised risk | 11.3% / 10.2% | **8.5% / 10.2%** |
+| baseline action / cost / realised | valve 100 / 45 / 0.006% | valve 100 / 45 / 0.006% |
+| model prediction at valve 100 vs plant | 11.7% vs 0.006% | **0.005% vs 0.006%** |
+| AC-14, 100 plant noise seeds, exceed tau | 2/100 | 2/100 |
+| AC-8 contrast over 20 fit seeds | 6/20 | **0/20** |
+
+The support now covers the search grid exactly: the model's range is
+`valve_pos (10, 100)` and `pump_rpm (1800, 2400)`, the optimiser's axes, and
+both the recommendation and the baseline score with factor 1.0. The clipping
+artefact is gone: at valve 100 the model predicts 0.0055% against the plant's
+0.0092% (100-seed mean) instead of 11.7% against 0.006%.
+
+### Interior accuracy
+
+Ensemble mean at 120 steps against the plant mean over the first 100 oracle
+noise seeds from the seed-7 t=300 state, pump held at its observed setting.
+
+| valve | model before | model after | plant mean | error before | error after |
+|---|---|---|---|---|---|
+| 40 | 0.8430 | 0.9385 | 0.9706 | 0.1276 | **0.0321** |
+| 55 | 0.4605 | 0.4154 | 0.5817 | 0.1212 | **0.1663** |
+| 65 | 0.1133 | 0.0848 | 0.1486 | 0.0353 | **0.0639** |
+| 80 | 0.1143 | 0.0039 | 0.0070 | 0.1073 | **0.0031** |
+| 100 | 0.1165 | 0.000055 | 0.000092 | 0.1164 | **0.000037** |
+
+The trade-off is explicit: coverage of the valve's upper travel improves
+sharply (80 and 100) and the low end improves, but the mid-range got worse.
+At valve 55 the absolute error is 0.166, above the 0.10 bar, and it was already
+0.121 before; at 65 it moves from 0.035 to 0.064. Widening the fit bought edge
+accuracy at the cost of the region around the recommended move. That is a
+property of fitting one linear structural model across the whole envelope, not
+a test failure: AC-14 still holds because acceptance is on p95, and the p95 at
+the recommendation is 0.179 against a 0.30 ceiling.
+
+### Interval calibration at the recommendation
+
+Same protocol as §Interval calibration, re-run on the sweep fit. Valve 65 with
+the pump held at its observed setting, ensemble n=200, oracle n=200.
+
+| quantity, valve 65 | ensemble | oracle (plant) | ratio |
+|---|---|---|---|
+| mean final risk | 0.0848 | 0.1510 | |
+| sd | 0.0431 | 0.0601 | **0.72** |
+| 5-95 interval | 0.0367-0.1790 | 0.0733-0.2603 | width 0.76 |
+
+The interval is now **under-dispersed** (before it was 1.25x over-dispersed).
+The point mean is 6.4 risk points optimistic (before 3.5), the p95 no longer
+covers the plant's upper tail (0.179 against 0.260), and 95.8% of the ensemble
+variance is still bootstrap coefficient variance; the residual-only sd is
+0.0086 against the plant's 0.0601, 7.0x too narrow. AC-14 remains at 2/100
+because the action and the plant are unchanged and the ceiling is 0.30; a
+stricter tau would expose the under-dispersion. This is the cost of the wider
+fit, and it is the honest number to quote.
+
+At valve 100 the ensemble mean is 0.000055 and the plant 0.000092; sd ratio
+0.70 and width ratio 0.75. The interval is small in absolute terms because the
+sigmoid compresses near zero, but the mean now tracks the plant.
+
+### AC-7 re-measured
+
+Protocol unchanged: graph recovered once on the stationary seed-7 trace,
+parameters fitted on the sweep for seeds 21-25, evaluation at seed 7 step 300,
+the H=60 cost-aware minimum held fixed across horizons. With the sweep fit the
+H=60 search picks valve 60 on all five seeds, so the realised drop is the same
+0.1321 (60 steps) / 0.2455 (120 steps) on every row; only the prediction moves.
+
+| fit seed | valve | dpred 60 | dreal 60 | rel 60 | dpred 120 | dreal 120 | rel 120 |
+|---|---|---|---|---|---|---|---|
+| 21 | 60.00 | 0.2008 | 0.1321 | 0.520 | 0.2082 | 0.2455 | 0.152 |
+| 22 | 60.00 | 0.1581 | 0.1321 | 0.197 | 0.1546 | 0.2455 | 0.370 |
+| 23 | 60.00 | 0.2752 | 0.1321 | 1.084 | 0.2875 | 0.2455 | 0.171 |
+| 24 | 60.00 | 0.2713 | 0.1321 | 1.054 | 0.3110 | 0.2455 | 0.267 |
+| 25 | 60.00 | 0.1288 | 0.1321 | 0.024 | 0.1206 | 0.2455 | 0.509 |
+| **min / median / max** | | | | **0.024 / 0.520 / 1.084** | | | **0.152 / 0.267 / 0.509** |
+
+AC-7 still **fails**: three of five seeds exceed 0.25 at 120, and the 60-step
+spread is much worse than the pre-v5 table's. The sweep fit is tuned for
+envelope coverage, not for the fault ramp's trajectory, so this is the same
+trade-off seen in the interior table. The deployed recommendation is still
+AC-14-safe because acceptance is on p95.
+
+### AC-8 re-measured
+
+`scripts/measure_ac8.py --seeds 20 --workers 6`, now fitting on the sweep:
+
+- recommendations: **20/20** (was 14/20); every one is valve 65, cost 10.
+- baseline certified: **20/20** (was 8/20); every one is valve 100, cost 45.
+- contrast (causal certified, baseline uncertified): **0/20** (was 6/20).
+- baseline won on realised risk: **20/20** (was 18/20).
+- cost ratio: **4.50** on all 20 (was median 4.50, range 4.50-180).
+- certified-but-realised-above-tau: causal 0/20, baseline 0/20.
+
+The contrast was an artefact of the dither-band fit: clipping valve 100 to
+64.75 made the baseline look far riskier than it is. Full support removes the
+claim, not by weakening the test but by scoring the action the baseline
+actually chooses. The causal model still wins on cost (10 against 45); it does
+not win on realised risk, and it no longer wins on certification.
+
+### Lag-aware baseline re-measured
+
+Both models now fit on the sweep. `scripts/baseline_lag_aware.py --seeds 20`:
+
+- lag-aware certified: **20/20**; causal: **20/20**.
+- lag-aware median cost: **15.00** (was 10.00); 19 seeds choose valve 70, seed
+  3 chooses valve 75.
+- lag-aware beats causal on realised risk: **20/20** (was 11/20, ties 6, loses
+  3); median difference -0.0651.
+- certified but realised > tau: lag **0/20**, causal 0/20 (was lag 1/20).
+
+The stronger baseline still dominates on realised risk. What changed is that
+the causal model now also certifies every seed, so the AC-8 story cannot be
+told as "the naive model cannot certify" at all.

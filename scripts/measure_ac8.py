@@ -8,8 +8,9 @@ This script measures that rate with the public API only, in the configuration
   * graph   - PCMCI+ on the stationary seed-7 trace,
               ``simulate(3000, fault_rate=0.0, drift=False, excite=True)``,
               scored once and reused for every fit seed;
-  * fit     - ``simulate(600, fault_rate=0.0016, drift=True, excite=True,
-              seed=S)``;
+  * fit     - ``simulate(600, fault_rate=0.0016, drift=True, sweep=True,
+              seed=S)``: the identification trace sweeps the actuator envelope
+              (``excite`` is the stationary dither discovery and the demo use);
   * state   - ``simulate(300)`` (seed 7), decision at ``rows[-1]``;
   * search  - ``search(model, last, tau=0.30, rows=fit_rows)``, H=120;
   * baseline- ``ensemble`` over the same horizon for the correlation-only
@@ -81,7 +82,7 @@ def _one_seed(seed: int) -> dict:
     graph = _graph()
     plant, last = _demo_state()
     _, fit_rows, _ = simulate(600, fault_rate=FAULT_RATE, drift=True,
-                              excite=True, seed=seed)
+                              sweep=True, seed=seed)
     model = fit(fit_rows, graph)
     rec = search(model, last, tau=TAU, rows=fit_rows)
 

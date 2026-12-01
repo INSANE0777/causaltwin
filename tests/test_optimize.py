@@ -22,10 +22,10 @@ def recovered():
 
 @pytest.fixture(scope="module")
 def fit_rows():
-    # Seed 27 satisfies both preconditions of the optimiser tests: the robust
-    # (p95) rule recommends at tau=0.30, and the correlation-only baseline is a
-    # different action from the causal one. Seeds 21/22 abstain at tau=0.30.
-    _, rows, _ = simulate(600, fault_rate=0.0016, drift=True, excite=True, seed=27)
+    # The deployed fit trace: the identification sweep spans the actuator
+    # envelope, so the grid is scored on support rather than clipped to a
+    # dither band. Seed 27 is the app's FIT_SEED.
+    _, rows, _ = simulate(600, fault_rate=0.0016, drift=True, sweep=True, seed=27)
     return rows
 
 
@@ -89,8 +89,9 @@ def test_grid_covers_the_plant_envelope(model, last):
         lo, hi = ENVELOPE[name]
         assert all(lo <= v <= hi for v in values), f"{name} outside the envelope"
         assert all(abs(v - last[name]) <= DELTA[name] + 1e-9 for v in values)
-    # The fit range is narrower than the envelope: that was the bug.
-    assert model.range["valve_pos"][1] < VALVE_MAX
+    # The sweep fit reaches the envelope edge; the old dither band stopped
+    # at 64.75, which is what hid the valve's upper travel.
+    assert model.range["valve_pos"][1] == VALVE_MAX
 
 
 def test_cost_model_changes_the_recommendation(monkeypatch):
@@ -143,9 +144,10 @@ def test_out_of_range_action_widens_p95(model, last):
     residual is inflated, so p95 must widen. A p95 pinned to the mean would
     make extrapolation look free.
     """
-    edge = model.range["valve_pos"][1]
+    lo, edge = model.range["valve_pos"]
     inside = {"valve_pos": edge, "pump_rpm": last["pump_rpm"]}
-    outside = {"valve_pos": 100.0, "pump_rpm": last["pump_rpm"]}
+    outside = {"valve_pos": edge + (edge - lo),
+               "pump_rpm": last["pump_rpm"]}
 
     factor_in, pinned_in = _support(model, inside)
     factor_out, pinned_out = _support(model, outside)
@@ -175,10 +177,14 @@ def test_frontier_is_pareto_on_p95(rec):
         "the frontier carries the mean at the recommendation's cost, not p95")
 
 
-def test_abstains_when_nothing_clears_tau(model, last, fit_rows):
-    r = search(model, last, tau=0.05, rows=fit_rows)
+def test_abstains_when_nothing_clears_tau(model, fit_rows):
+    # A severe late-fault state: even valve 100 cannot bring the horizon p95
+    # under 0.05. At the t=300 state the same ceiling is achievable now that
+    # valve 100 is inside the fitted range, so that state no longer abstains.
+    _, rows, _ = simulate(600)
+    r = search(model, rows[-1], tau=0.05, rows=fit_rows)
     assert r.status == "ABSTAIN" and r.action == {}
-    assert r.predicted_risk >= 0.05          # the best achievable is still unsafe
+    assert r.predicted_risk_p95 > 0.05      # the best achievable is still unsafe
     assert r.cost == 0.0
 
 
@@ -197,18 +203,18 @@ def test_zero_cost_when_unchanged():
     assert plant_cost is cost
 
 
-def test_causal_beats_correlational_baseline(rec, model, last):
-    # AC-8 shape: the causal action is the cheapest certified one; the
-    # correlation-only analyst has no cost term and no acceptance test, so it
-    # takes the deepest valve opening -- 4.5x the cost and, at 95%, uncertified.
+def test_correlation_baseline_now_certifies_at_full_support(rec, model, last):
+    # AC-8 no longer holds: with the sweep fit, valve 100 is scored at its real
+    # setting instead of being clipped to the old dither edge (64.75), so the
+    # correlation-only baseline predicts ~0 risk and certifies. The causal
+    # action is still the cheapest certified one, at 4.5x less cost.
     assert rec.status == "RECOMMEND"
-    assert rec.predicted_risk <= rec.baseline["predicted_risk"]
     assert rec.action != rec.baseline["action"]
-    assert rec.baseline["cost"] > rec.cost
+    assert rec.baseline["cost"] == pytest.approx(4.5 * rec.cost)
     assert rec.predicted_risk_p95 <= TAU
     _, (_, baseline_p95) = ensemble(model, last, rec.baseline["action"], HORIZON)
-    assert baseline_p95 > TAU, (
-        "the baseline action now certifies at 95%; the AC-8 contrast has moved")
+    assert baseline_p95 <= TAU
+    assert rec.baseline["predicted_risk"] < rec.predicted_risk
 
 
 def test_search_is_deterministic(model, last, fit_rows):
