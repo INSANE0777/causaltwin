@@ -42,6 +42,11 @@ def test_fault_reaches_failure():                # AC-2
     plant, rows, _ = simulate(600)
     assert rows[-1]["failure_risk"] >= 0.85 and plant.failure_step is not None
 
+def test_trace_is_reproducible():                # AC-12
+    _, a, _ = simulate(200, seed=5)
+    _, b, _ = simulate(200, seed=5)
+    assert json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+
 def test_valve_is_effective():                   # AC-3
     _, a, _ = simulate(420, action_at=300)
     _, b, _ = simulate(420, action_at=300, action={"valve_pos": 100.0})

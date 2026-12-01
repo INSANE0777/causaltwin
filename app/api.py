@@ -41,7 +41,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict
 
 from core.cost_model import cost
-from core.discover import GraphResult, run, score
+from core.discover import GraphResult, run, score, windowed
 from core.model import _run, ensemble, fit, rollout
 from core.optimize import (
     ACTUATORS, DELTA, ENVELOPE, HORIZON, Recommendation, _grid as _search_grid,
@@ -81,14 +81,17 @@ class ApplyBody(BaseModel):
 
 @dataclass
 class Cache:
-    last: dict[str, float] = field(default_factory=dict)
+    row: dict[str, float] = field(default_factory=dict)   # display row (has failure_risk)
+    last: dict[str, float] = field(default_factory=dict)  # observed only
     plant: Any = None
     graph: GraphResult = field(default_factory=GraphResult)
+    windows: list[dict] = field(default_factory=list)
     model: Any = None
     rec: Recommendation | None = None
     ranges: dict[str, list[float]] = field(default_factory=dict)
     candidates: int | None = None
     baseline_p95: float | None = None
+    fit_rows: list[dict[str, float]] = field(default_factory=list)
     steps_to_failure: int | None = None
     steps_to_failure_p05: int | None = None
     steps_to_failure_p95: int | None = None
@@ -174,9 +177,17 @@ def _build() -> None:
     # while the model and the search warm in the background.
     plant, state_rows, _ = oracle.simulate(STATE_STEPS)
     CACHE.plant = plant
-    CACHE.last = state_rows[-1]
+    CACHE.row = state_rows[-1]
+    # Invariant: the optimiser sees observed channels only; the latent is never
+    # exposed to it. `maint_age` is hidden and `failure_risk` is display-only;
+    # the full row is kept separately for /state and never handed to the model.
+    CACHE.last = {
+        name: float(CACHE.row[name])
+        for name in oracle.OBSERVED
+        if name not in oracle.HIDDEN and name not in oracle.DISPLAY_ONLY
+    }
     CACHE.steps_to_failure_linear = _steps_to_failure_linear(
-        state_rows, CACHE.last["failure_risk"])
+        state_rows, CACHE.row["failure_risk"])
     # The admissible window is the plant envelope intersected with one
     # maintenance window of actuator travel -- the same axis the optimiser
     # searches. model.range is only the fit trace's dither band and is
@@ -220,10 +231,30 @@ def _finish_warm(oracle, discovery_rows: list[dict[str, float]]) -> None:
             LOG.exception("LPCMCI contrast failed; serving the PCMCI+ graph alone")
             CACHE.graph.confounded = []
 
+        # FR-3: the dynamic graph, computed once on the fault trace the AC-11
+        # test uses (2,400 steps, three 800-step windows). Declared edges only;
+        # a missing edge scores 0.0 rather than being silently dropped.
+        _, window_rows, _ = oracle.simulate(
+            2400, fault_rate=FAULT_RATE, drift=True, excite=True)
+        wins = windowed(window_rows, size=800, stride=800)
+        declared = [(s, d, lag) for s, d, lag, _ in oracle.GT_EDGES
+                    if s not in oracle.HIDDEN and d not in oracle.HIDDEN]
+        CACHE.windows = [
+            {
+                "t_end": int(min(800 + i * 800, len(window_rows))),
+                "strength": {
+                    f"{s}->{d}": round(float(g.strength.get((s, d, lag), 0.0)), 4)
+                    for s, d, lag in declared
+                },
+            }
+            for i, g in enumerate(wins)
+        ]
+
         # A fault-carrying trace keeps the clog ramp in the fitted AR term
         # (core/model.py: fitting on the stationary trace loses the demo regime).
         _, fit_rows, _ = oracle.simulate(
             600, fault_rate=FAULT_RATE, drift=True, excite=True, seed=FIT_SEED)
+        CACHE.fit_rows = fit_rows
         model = fit(fit_rows, CACHE.graph)
         CACHE.model = model
         # Count the optimiser's actual candidate set, so the UI never hardcodes
@@ -239,7 +270,7 @@ def _finish_warm(oracle, discovery_rows: list[dict[str, float]]) -> None:
         LOG.info("model ready: countdown %d (%d-%d), %d/%d capped",
                  median, p05, p95, never, draws)
 
-        rec = search(model, CACHE.last, tau=TAU, rows=fit_rows)
+        rec = _search_recommendation(model, CACHE.last, fit_rows)
         # The baseline is compared on the same acceptance statistic as the
         # recommendation. Its mean alone cannot say whether it was certified.
         CACHE.baseline_p95 = float(
@@ -253,6 +284,14 @@ def _finish_warm(oracle, discovery_rows: list[dict[str, float]]) -> None:
     finally:
         CACHE.warming = False
         CACHE.recommending = False
+
+
+def _search_recommendation(model, last: dict[str, float],
+                           fit_rows: list[dict[str, float]]) -> Recommendation:
+    # Invariant: the optimiser sees observed channels only; the latent is never
+    # exposed to it. `last` is built from OBSERVED in _build; this helper is the
+    # single call site, so a test can spy on the argument it receives.
+    return search(model, last, tau=TAU, rows=fit_rows)
 
 
 def _rec_json(rec: Recommendation) -> dict:
@@ -329,9 +368,13 @@ async def _validation_error(_request, exc: RequestValidationError) -> JSONRespon
 
 @app.get("/state")
 def state() -> dict:
+    events = [
+        {"t": int(e["t"]), "type": str(e["type"])}
+        for e in CACHE.plant.events[-20:]
+    ]
     return {
         "t": int(CACHE.plant.t),
-        "risk": round(float(CACHE.last["failure_risk"]), 6),
+        "risk": round(float(CACHE.row["failure_risk"]), 6),
         "steps_to_failure": CACHE.steps_to_failure,
         "steps_to_failure_p05": CACHE.steps_to_failure_p05,
         "steps_to_failure_p95": CACHE.steps_to_failure_p95,
@@ -340,6 +383,7 @@ def state() -> dict:
         "steps_to_failure_draws": CACHE.steps_to_failure_draws,
         "steps_to_failure_horizon": COUNTDOWN_STEPS,
         "countdown_method": "model",
+        "events": events,
         "warming": CACHE.warming,
         "recommending": CACHE.recommending,
         "model_ready": CACHE.model is not None,
@@ -367,6 +411,7 @@ def graph() -> dict:
             for src, dst, lag in g.edges
         ],
         "confounded": [list(pair) for pair in g.confounded],
+        "windows": CACHE.windows,
         "precision": round(float(g.precision), 4),
         "precision_all": round(float(g.precision_including_indeterminate), 4),
         "recall": round(float(g.recall), 4),
@@ -386,7 +431,7 @@ def whatif(body: WhatIfBody) -> dict:
 
     points = rollout(CACHE.model, CACHE.last, action, HORIZON)
     _, (lo, hi) = ensemble(CACHE.model, CACHE.last, action, HORIZON, n=24)
-    trajectory = [{"t": 0, "risk": round(float(CACHE.last["failure_risk"]), 6)}]
+    trajectory = [{"t": 0, "risk": round(float(CACHE.row["failure_risk"]), 6)}]
     trajectory += [
         {"t": i + 1, "risk": round(float(row["failure_risk"]), 6)}
         for i, row in enumerate(points)

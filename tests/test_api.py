@@ -66,6 +66,13 @@ def test_state_returns_risk_and_countdown(client):
     for lo, hi in state["ranges"].values():
         assert lo < hi
 
+    # FR-1: the discrete event channel rides alongside the 1 Hz series.
+    events = state["events"]
+    assert events, "the demo trace emits at least the filter_changed event"
+    assert len(events) <= 20
+    assert [e["t"] for e in events] == sorted(e["t"] for e in events)
+    assert any(e["type"] == "filter_changed" for e in events)
+
     # The gate is the plant envelope intersected with one window's travel, not
     # the fit trace's +/-9.6 dither band. That is what lets valve 65 through.
     assert state["ranges"]["valve_pos"] == pytest.approx([10.0, 100.0])
@@ -105,6 +112,21 @@ def test_graph_reports_scores_and_edges(client):
         {edge["src"], edge["dst"]} == {"risk_index", "vibration"}
         for edge in g["edges"]
     )
+
+    # FR-3: the dynamic graph, computed once on the 2,400-step fault trace.
+    windows = g["windows"]
+    assert len(windows) == 3
+    assert [w["t_end"] for w in windows] == [800, 1600, 2400]
+    for window in windows:
+        assert set(window) == {"t_end", "strength"}
+        assert "pressure->risk_index" in window["strength"]
+        assert "valve_pos->pressure" in window["strength"]
+    early, late = windows[0]["strength"], windows[-1]["strength"]
+    assert early["pressure->risk_index"] == pytest.approx(0.7178, abs=1e-3)
+    assert late["pressure->risk_index"] == pytest.approx(0.3262, abs=1e-3)
+    assert early["pressure->risk_index"] > late["pressure->risk_index"]
+    assert early["valve_pos->pressure"] == pytest.approx(0.8453, abs=1e-3)
+    assert late["valve_pos->pressure"] == pytest.approx(0.9738, abs=1e-3)
 
 
 def test_whatif_is_fast(client):
@@ -161,6 +183,26 @@ def test_recommend_uses_fitted_rows(client):
     assert baseline["cost"] > rec["cost"]
     assert baseline["predicted_risk_p95"] > rec["tau"]
     assert baseline["certified"] is False
+
+
+def test_optimiser_sees_observed_channels_only(monkeypatch):
+    """The latent confounder must never reach the optimiser's input row."""
+    import app.api as api
+    from sim.plant import OBSERVED
+
+    captured = {}
+
+    def spy(model, last, **kwargs):
+        captured["last"] = dict(last)
+        return api.CACHE.rec
+
+    monkeypatch.setattr(api, "search", spy)
+    api._search_recommendation(api.CACHE.model, api.CACHE.last, api.CACHE.fit_rows)
+
+    last_passed_to_search = captured["last"]
+    assert "maint_age" not in last_passed_to_search
+    assert "failure_risk" not in last_passed_to_search
+    assert set(last_passed_to_search) == set(OBSERVED)
 
 
 def test_apply_returns_both_realised_risks(client):
