@@ -7,8 +7,14 @@ being asserted.
 
 System: a chilled-water cooling loop serving a compute hall.
 Controllable: pump_rpm, valve_pos. Automatic: compressor_duty.
-Hidden confounder: maint_age -> vibration AND failure_risk (this is what
-makes vibration look causal to a naive model when it is mostly a symptom).
+Hidden confounder: maint_age -> vibration AND failure_risk. This is what
+makes vibration look causal to a naive model when it is mostly a symptom.
+
+Intended economics (asserted by selftest):
+  * opening the valve is the cheap, effective intervention
+  * raising pump speed is the intuitive one, and it barely helps, because
+    the extra vibration eats the cooling gain
+  * a plant manager who chases vibration wastes the maintenance window
 """
 
 from __future__ import annotations
@@ -20,44 +26,62 @@ import sys
 from dataclasses import dataclass
 
 FAIL_THRESHOLD = 0.90
+NOMINAL = {
+    "ambient_temp": 22.0, "load": 55.0, "pump_rpm": 2100.0,
+    "valve_pos": 55.0, "coolant_flow": 0.733, "supply_temp": 22.40,
+    "pressure": 4.70, "vibration": 1.29, "compressor_duty": 0.97,
+    "power_draw": 14.4, "filter_clog": 0.15, "failure_risk": 0.05,
+    "maint_age": 0.30,
+}
 
 # ---------------------------------------------------------------------------
-# Ground truth. (src, dst, lag, coef). lag 0 = same step, lag n = t-n -> t.
-# This list is the answer key for the discovery stage.
+# Ground truth: (src, dst, lag, nominal marginal coef).
+# lag 0 = same step, lag n = t-n -> t. Coefs are marginal at NOMINAL and are
+# recorded for documentation and sign-checking; SHD scoring uses existence.
+# `kind` marks multiplicative relations, whose coef is not additive.
 # ---------------------------------------------------------------------------
 GT_EDGES: list[tuple[str, str, int, float]] = [
-    # exogenous -> observed
+    # exogenous -> process
     ("ambient_temp", "supply_temp", 0, +0.25),
     ("load", "supply_temp", 0, +0.06),
-    ("filter_clog", "coolant_flow", 0, -0.60),
+    ("filter_clog", "coolant_flow", 0, -0.60),      # multiplicative penalty
     ("filter_clog", "pressure", 0, +1.20),
-    # actuators -> process (with transport lag)
-    ("pump_rpm", "coolant_flow", 2, +0.55),
-    ("valve_pos", "coolant_flow", 1, +0.40),
-    ("valve_pos", "pressure", 1, +0.02),
-    ("pump_rpm", "vibration", 1, +0.40),
+    # actuators -> process (transport lag)
+    ("pump_rpm", "coolant_flow", 2, +0.55),         # multiplicative gain
+    ("valve_pos", "coolant_flow", 1, +0.0065),      # multiplicative gain
+    ("valve_pos", "pressure", 0, -0.03),
+    ("pump_rpm", "vibration", 1, +0.0004),
     # process -> process
     ("coolant_flow", "supply_temp", 0, -6.00),
     ("coolant_flow", "pressure", 0, +1.60),
+    ("coolant_flow", "power_draw", 0, +12.0),
     ("supply_temp", "compressor_duty", 0, +0.30),
     ("compressor_duty", "power_draw", 0, +3.50),
-    ("pump_rpm", "power_draw", 0, +0.60),
-    # hidden confounder: maintenance age drives both a symptom and the outcome
+    ("pump_rpm", "power_draw", 0, +0.0006),
+    # hidden confounder: drives both a symptom and the outcome
     ("maint_age", "vibration", 0, +1.50),
     ("maint_age", "failure_risk", 0, +2.50),
     # outcome
-    ("supply_temp", "failure_risk", 0, +1.40),
+    ("supply_temp", "failure_risk", 0, +1.90),
     ("pressure", "failure_risk", 0, +2.00),
     ("vibration", "failure_risk", 0, +1.60),
 ]
 
-HIDDEN = {"maint_age"}                       # unobserved by the system
-CONTROLLABLE = {"pump_rpm", "valve_pos"}     # what an intervention may touch
+HIDDEN = {"maint_age"}
+CONTROLLABLE = {"pump_rpm", "valve_pos"}
 OBSERVED = [
     "ambient_temp", "load", "pump_rpm", "valve_pos", "coolant_flow",
     "supply_temp", "pressure", "vibration", "compressor_duty",
     "power_draw", "filter_clog", "failure_risk",
 ]
+
+# declared operator cost model (rupees per unit of change)
+COST_PER_VALVE_UNIT = 1.0
+COST_PER_PUMP_RPM = 6.0
+# admissible movement per maintenance window
+MAX_VALVE_DELTA = 45.0
+MAX_PUMP_DELTA = 300.0
+RISK_CEILING = 0.30
 
 
 def _clamp(x: float, lo: float, hi: float) -> float:
@@ -81,34 +105,18 @@ class Plant:
         self.t = 0
         self.failed = False
         self.failure_step: int | None = None
-        # ring buffer of length 4 covers every lag in GT_EDGES
         self.hist: list[dict[str, float]] = []
-        self.fixed: dict[str, float] = {}      # do()-style intervened values
-        self._nominal = self._initial_state()
+        self.fixed: dict[str, float] = {}   # do()-style pinned actuators
 
-    # -- initial state ------------------------------------------------------
-    def _initial_state(self) -> dict[str, float]:
-        return {
-            "ambient_temp": 22.0, "load": 55.0, "pump_rpm": 2100.0,
-            "valve_pos": 55.0, "coolant_flow": 0.86, "supply_temp": 21.6,
-            "pressure": 4.86, "vibration": 1.29, "compressor_duty": 0.74,
-            "power_draw": 5.65, "filter_clog": 0.15, "failure_risk": 0.09,
-            "maint_age": 0.30,
-        }
+    def _lag(self, var: str, k: int) -> float:
+        idx = len(self.hist) - k
+        return self.hist[idx][var] if idx >= 0 else NOMINAL[var]
 
-    def _at(self, var: str, lag: int) -> float:
-        if lag == 0 or not self.hist:
-            return self.hist[-1][var] if (lag == 0 and self.hist) else self._nominal[var]
-        idx = -1 - lag
-        row = self.hist[idx] if len(self.hist) >= -idx else self._nominal
-        return row[var]
-
-    # -- dynamics -----------------------------------------------------------
     def step(self, action: dict[str, float] | None = None,
              fault: dict[str, float] | None = None) -> dict[str, float]:
         action = action or {}
         fault = fault or {}
-        prev = self.hist[-1] if self.hist else self._nominal
+        prev = self.hist[-1] if self.hist else NOMINAL
         n = self.noise
 
         def jitter(scale: float = 1.0) -> float:
@@ -121,18 +129,18 @@ class Plant:
         s["load"] = _clamp(55.0 + 25.0 * math.sin(2 * math.pi * self.t / 900.0) + jitter(20), 10, 100)
         s["maint_age"] = _clamp(prev["maint_age"] + 0.00004, 0, 1)
 
-        # slowly clogging filter, with optional injected clog fault
+        # slowly clogging filter, plus optional injected clog fault
         s["filter_clog"] = _clamp(prev["filter_clog"] + 0.00006 + fault.get("clog", 0.0), 0, 0.98)
 
-        # actuators: intervened value wins over the requested action
+        # actuators: a pinned (intervened) value beats a requested action
         s["pump_rpm"] = self.fixed.get("pump_rpm", action.get("pump_rpm", prev["pump_rpm"]))
         s["valve_pos"] = self.fixed.get("valve_pos", _clamp(action.get("valve_pos", prev["valve_pos"]), 0, 100))
 
-        # process
+        # process (topological order)
         s["coolant_flow"] = (
-            0.55 * (self._at("pump_rpm", 2) / 1000.0)
+            0.55 * (self._lag("pump_rpm", 2) / 1000.0)
             * (1.0 - 0.60 * s["filter_clog"])
-            * (0.60 + 0.40 * (self._at("valve_pos", 1) / 100.0))
+            * (0.35 + 0.65 * (self._lag("valve_pos", 1) / 100.0))
             + jitter(0.5)
         )
         s["supply_temp"] = (
@@ -140,17 +148,22 @@ class Plant:
             - 6.0 * s["coolant_flow"] + jitter(3)
         )
         s["pressure"] = (
-            2.20 + 1.60 * s["coolant_flow"] + 0.02 * s["valve_pos"]
+            5.00 + 1.60 * s["coolant_flow"] - 0.03 * s["valve_pos"]
             + 1.20 * s["filter_clog"] + jitter(1)
         )
-        s["vibration"] = 0.40 * (self._at("pump_rpm", 1) / 1000.0) + 1.50 * s["maint_age"] + jitter(2)
+        s["vibration"] = (
+            0.40 * (self._lag("pump_rpm", 1) / 1000.0) + 1.50 * s["maint_age"] + jitter(2)
+        )
         s["compressor_duty"] = _clamp(0.55 + 0.30 * (s["supply_temp"] - 21.0), 0, 1)
-        s["power_draw"] = 1.80 + 3.50 * s["compressor_duty"] + 0.60 * (s["pump_rpm"] / 1000.0)
+        s["power_draw"] = (
+            1.80 + 3.50 * s["compressor_duty"]
+            + 0.60 * (s["pump_rpm"] / 1000.0) + 12.0 * s["coolant_flow"]
+        )
 
         z = (
-            -2.60
-            + 1.40 * (s["supply_temp"] - 22.0)
-            + 2.00 * (s["pressure"] - 4.86)
+            -3.69
+            + 1.90 * (s["supply_temp"] - 22.40)
+            + 2.00 * (s["pressure"] - 4.70)
             + 1.60 * (s["vibration"] - 1.29)
             + 2.50 * s["maint_age"]
         )
@@ -167,62 +180,80 @@ class Plant:
 
         return s
 
-    # -- convenience --------------------------------------------------------
     def run(self, steps: int, action: dict | None = None, fault: dict | None = None):
         return [self.step(action, fault) for _ in range(steps)]
 
 
-def scenario(name: str = "clog") -> tuple[Plant, int]:
-    """Return a planted system and the step at which the fault is injected."""
-    plant = Plant()
-    return plant, {"clog": 120, "heat": 60}.get(name, 120)
-
-
-def trace(name: str = "clog", steps: int = 600) -> list[dict]:
-    plant, fault_step = scenario(name)
-    rows = []
+# ---------------------------------------------------------------------------
+def simulate(steps: int = 600, *, fault_rate: float = 0.0016, fault_from: int = 120,
+             action_at: int | None = None, action: dict[str, float] | None = None,
+             seed: int = 7) -> tuple[Plant, list[dict[str, float]]]:
+    """Run the clog scenario, optionally applying a control change mid-run."""
+    plant = Plant(seed=seed)
+    rows: list[dict[str, float]] = []
     for t in range(steps):
-        fault = {"clog": 0.0022} if (name == "clog" and t >= fault_step) else None
-        s = plant.step(fault=fault)
-        rows.append({"t": plant.t, **{k: round(v, 4) for k, v in s.items()}})
-    return rows
+        fault = {"clog": fault_rate} if t >= fault_from else None
+        act = action if (action and action_at is not None and t >= action_at) else None
+        rows.append(plant.step(act, fault))
+    return plant, rows
+
+
+def cost(action: dict[str, float], base: dict[str, float] | None = None) -> float:
+    base = base or {"pump_rpm": NOMINAL["pump_rpm"], "valve_pos": NOMINAL["valve_pos"]}
+    return (
+        abs(action.get("valve_pos", base["valve_pos"]) - base["valve_pos"]) * COST_PER_VALVE_UNIT
+        + abs(action.get("pump_rpm", base["pump_rpm"]) - base["pump_rpm"]) * COST_PER_PUMP_RPM
+    )
+
+
+def trace(steps: int = 600) -> list[dict]:
+    _, rows = simulate(steps)
+    return [{"t": i + 1, **{k: round(v, 4) for k, v in r.items()}} for i, r in enumerate(rows)]
 
 
 # ---------------------------------------------------------------------------
 def selftest() -> None:
-    # 1. nominal operation must be stable and below the failure threshold
+    # 1. nominal operation is stable and well below the failure threshold
     p = Plant(seed=1)
-    r = [s["failure_risk"] for s in p.run(150)]
-    assert max(r) < 0.55, f"nominal risk too high: {max(r):.3f}"
+    nominal = [s["failure_risk"] for s in p.run(150)]
+    assert max(nominal) < 0.15, f"nominal risk too high: {max(nominal):.3f}"
 
-    # 2. a clog fault must drive it to failure inside the horizon
-    rows = trace("clog", 600)
-    assert rows[-1]["failure_risk"] > 0.85, "fault scenario never degrades"
-    risk_at = {r["t"]: r["failure_risk"] for r in rows}
-    assert any(v >= FAIL_THRESHOLD for v in risk_at.values()), "fault never reaches threshold"
+    # 2. the clog fault drives the plant to failure inside the horizon
+    plant, rows = simulate(600)
+    end = rows[-1]["failure_risk"]
+    assert end > 0.85, f"fault scenario never degrades: {end:.3f}"
+    assert plant.failure_step is not None, "fault never crossed the failure threshold"
 
-    # 3. opening the valve must lower risk (the minimal intervention)
-    def run_to(step: int, valve: float | None = None) -> float:
-        p = Plant(seed=2)
-        for t in range(step):
-            fault = {"clog": 0.0022} if t >= 120 else None
-            act = {"valve_pos": valve} if (valve and t >= 300) else None
-            s = p.step(act, fault)
-        return s["failure_risk"]
+    # 3. opening the valve is the effective intervention
+    _, base_rows = simulate(420, action_at=300)
+    risk_before = base_rows[-1]["failure_risk"]
+    _, valve_rows = simulate(420, action_at=300, action={"valve_pos": 100.0})
+    risk_valve = valve_rows[-1]["failure_risk"]
+    assert risk_valve < risk_before - 0.30, (
+        f"valve intervention too weak: {risk_before:.3f} -> {risk_valve:.3f}")
 
-    base = run_to(420)
-    fixed = run_to(420, valve=85.0)
-    assert fixed < base, f"valve intervention did not help: {base:.3f} -> {fixed:.3f}"
+    # 4. cranking the pump barely helps: the vibration penalty eats the gain
+    _, pump_rows = simulate(420, action_at=300, action={"pump_rpm": 2400.0})
+    risk_pump = pump_rows[-1]["failure_risk"]
+    assert risk_pump > risk_valve + 0.15, (
+        f"pump should be much worse than valve: valve {risk_valve:.3f} pump {risk_pump:.3f}")
 
-    # 4. the hidden confounder must inflate vibration's apparent effect
-    #    (sanity: maint_age is genuinely in the graph and unobserved)
-    assert any(d == "failure_risk" for _, d, _, _ in GT_EDGES if _ == "maint_age")
+    # 5. the valve route is also far cheaper
+    c_valve = cost({"valve_pos": 100.0})
+    c_pump = cost({"pump_rpm": 2400.0})
+    assert c_valve * 5 < c_pump, f"cost model wrong: valve {c_valve} pump {c_pump}"
+
+    # 6. the hidden confounder exists and is genuinely unobservable
+    assert any(src == "maint_age" and dst == "failure_risk" for src, dst, _, _ in GT_EDGES)
     assert "maint_age" not in OBSERVED
 
     print("selftest OK")
-    print(f"  nominal max risk   {max(r):.3f}")
-    print(f"  clog scenario end  {rows[-1]['failure_risk']:.3f} at t={rows[-1]['t']}")
-    print(f"  valve 55 -> 85     {base:.3f} -> {fixed:.3f}")
+    print(f"  nominal max risk   {max(nominal):.3f}")
+    print(f"  clog end risk      {end:.3f}   failure at t={plant.failure_step}")
+    print(f"  no action @420     {risk_before:.3f}")
+    print(f"  valve ->100        {risk_valve:.3f}   cost {c_valve:.0f}")
+    print(f"  pump  ->2400       {risk_pump:.3f}   cost {c_pump:.0f}")
+    print(f"  true edges         {len(GT_EDGES)}   observed vars {len(OBSERVED)}")
 
 
 if __name__ == "__main__":
@@ -230,13 +261,13 @@ if __name__ == "__main__":
         selftest()
         raise SystemExit(0)
 
-    steps = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 600
-    rows = trace("clog", steps)
-    print(f"{'t':>4} {'clog':>5} {'flow':>5} {'temp':>6} {'pres':>5} {'vib':>5} {'duty':>5} {'kw':>5} {'risk':>6}")
+    steps = next((int(a) for a in sys.argv[1:] if a.isdigit()), 600)
+    rows = trace(steps)
+    print(f"{'t':>4} {'clog':>5} {'flow':>5} {'temp':>6} {'pres':>5} {'vib':>5} {'kw':>6} {'risk':>6}")
     for r in rows[:: max(1, steps // 20)]:
         print(f"{r['t']:>4} {r['filter_clog']:>5.2f} {r['coolant_flow']:>5.2f} "
               f"{r['supply_temp']:>6.2f} {r['pressure']:>5.2f} {r['vibration']:>5.2f} "
-              f"{r['compressor_duty']:>5.2f} {r['power_draw']:>5.2f} {r['failure_risk']:>6.3f}")
+              f"{r['power_draw']:>6.2f} {r['failure_risk']:>6.3f}")
     if "--json" in sys.argv:
         with open("trace.json", "w", encoding="utf-8") as fh:
             json.dump(rows, fh)

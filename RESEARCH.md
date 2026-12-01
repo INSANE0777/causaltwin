@@ -341,3 +341,29 @@ whole demo rests on.
 **Metrics**
 - https://www.pywhy.org/dodiscover/dev/generated/dodiscover.metrics.structure_hamming_dist.html — SHD
 - https://fentechsolutions.github.io/CausalDiscoveryToolbox/html/metrics.html — SHD variants
+
+---
+
+## 9b. Missing-data causal discovery (added 1 Dec)
+
+Relevant if a sensor channel drops out mid-run — which is a realistic failure mode for a plant
+twin and a likely judge question. This is **not** a second problem statement; it is a
+robustness property of the discovery stage, and it belongs under capability 7 (confidence).
+
+- **Causal Discovery in the Presence of Missing Data** — arXiv:1807.04010 (2018). Establishes
+  that test-wise deletion / imputation choices bias the recovered graph, and that the bias is
+  systematic rather than random noise.
+- **MissDAG** — arXiv:2205.13869 (2022). Continuous additive noise models with missing data;
+  EM-style recovery of the graph under MAR/MNAR.
+- **COKE: Causal Discovery with Chronological Order and Expert Knowledge in High Proportion of
+  Missing Manufacturing Data** — arXiv:2407.12254 (2024). Manufacturing-specific, high missing
+  rate. Closest published setting to ours.
+- **Multiple imputation and test-wise deletion for causal discovery with incomplete cohort
+  data** — PMID 35908775 (2022). Practical comparison of the two standard remedies.
+
+**Design that uses this without diluting the project:** mask one channel for 30% of the window,
+re-run discovery, and report (a) SHD degradation, (b) whether edges incident on the missing
+channel are flagged lower-confidence, (c) whether the recommender **abstains** instead of
+recommending off a damaged graph. Abstention is the honest behaviour and it is a strong demo
+beat: a system that says "I cannot answer, a sensor is missing" is more trustworthy than one
+that guesses.
