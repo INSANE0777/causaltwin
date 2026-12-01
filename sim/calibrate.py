@@ -44,3 +44,8 @@ def calibrate(steps: int = 300, seed: int = 11) -> dict[str, dict[str, float]]:
 
     CALIB_PATH.write_text(json.dumps(stats, indent=2), encoding="utf-8")
     return stats
+
+
+if __name__ == "__main__":
+    stats = calibrate()
+    print(f"wrote {CALIB_PATH.name}: {len(stats)} channels")

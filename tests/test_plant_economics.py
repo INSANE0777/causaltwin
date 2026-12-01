@@ -42,7 +42,7 @@ def test_event_channel_is_alive():
     _, _, events = simulate(600)
     assert any(e["type"] == "filter_changed" for e in events)
     _, _, quiet = simulate(300, fault_rate=0.0)
-    assert isinstance(quiet, list)
+    assert not any(e["type"] == "filter_changed" for e in quiet)
 
 def test_setpoint_change_emits_event():
     _, _, events = simulate(420, action_at=300, action={"valve_pos": 100.0})
