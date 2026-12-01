@@ -4,19 +4,29 @@ The optimiser sees only a fitted `StructuralModel` and the last observed row.
 It never imports the simulator: every number below is the learned model's, so a
 recommendation can be falsified by the oracle instead of read from it.
 
-Search space: 19 valve levels x 13 pump levels, clipped to `model.range` -- the
-span the model was actually fitted on. With `k=1` at most one actuator may
-leave its current setting, so the admissible set is one axis at a time. The
-returned action pins both actuators (the moved one at its grid value, the other
-at its observed setting) so that a `do()` on the model and `/apply` on the
-plant describe the same intervention.
+Search space: the plant envelope (`VALVE_MIN..VALVE_MAX`, `PUMP_MIN..PUMP_MAX`)
+intersected with one maintenance window's admissible travel
+(`MAX_VALVE_DELTA`, `MAX_PUMP_DELTA`), sampled at 19 valve levels x 13 pump
+levels. It is deliberately **not** `model.range`: the fit trace is generated with
+excitation on, so its range is only the dither band (+/- 9.6 valve units),
+and searching it hid 35 of the valve's 45 admissible units behind an artefact of
+the experiment. Out-of-range actions are scored through `model.ensemble`, which
+evaluates them at the fitted edge and widens the residual by the distance in
+range widths, so the forecast is honest about its own extrapolation.
+
+With `k=1` at most one actuator may leave its current setting, so the admissible
+set is one axis at a time. The returned action pins both actuators (the moved one
+at its grid value, the other at its observed setting) so that a `do()` on the
+model and `/apply` on the plant describe the same intervention.
 
 Acceptance is robust: an action is feasible when the **95th percentile** of its
 predicted horizon risk clears `tau`, not the mean. `predicted_risk` (the mean)
-is still reported for comparison, and `confidence` is unchanged.
+is still reported for comparison, and `confidence` is unchanged. The returned
+frontier is the Pareto set of (cost, p95) -- the same statistic acceptance uses.
 
 `NO_ACTION_REQUIRED` means the pinned current setpoint already clears `tau` at
-that confidence. `ABSTAIN` means nothing on the grid does; `action` is empty
+that confidence. It is decided by the action, not its price: a zero-cost move is
+still a move. `ABSTAIN` means nothing on the grid does; `action` is empty
 and `predicted_risk` is the best achievable, not the least-bad recommendation.
 """
 
@@ -26,11 +36,16 @@ import math
 from dataclasses import dataclass
 from itertools import combinations, product
 
-from core.cost_model import cost
+from core.cost_model import (
+    MAX_PUMP_DELTA, MAX_VALVE_DELTA, PUMP_MAX, PUMP_MIN, VALVE_MAX, VALVE_MIN,
+    cost)
 from core.model import ensemble
 
 ACTUATORS = ("valve_pos", "pump_rpm")
 GRID = {"valve_pos": 19, "pump_rpm": 13}
+ENVELOPE = {"valve_pos": (VALVE_MIN, VALVE_MAX),
+            "pump_rpm": (PUMP_MIN, PUMP_MAX)}
+DELTA = {"valve_pos": MAX_VALVE_DELTA, "pump_rpm": MAX_PUMP_DELTA}
 # Evaluation horizon. 60 was measured and rejected: AC-7 misses 0.25 on 2 of 5
 # held-out seeds there, so it is not adopted (docs/spike-lpcmci.md).
 HORIZON = 120
@@ -47,7 +62,7 @@ class Recommendation:
     confidence: float           # from the ensemble interval width
     cost: float
     baseline: dict              # {"action", "predicted_risk", "cost"}
-    frontier: list[tuple[float, float]]   # (cost, predicted_risk), Pareto
+    frontier: list[tuple[float, float]]   # (cost, predicted_risk_p95), Pareto
 
 
 def _levels(lo: float, hi: float, n: int) -> list[float]:
@@ -56,19 +71,31 @@ def _levels(lo: float, hi: float, n: int) -> list[float]:
     return [float(lo + (hi - lo) * i / (n - 1)) for i in range(n)]
 
 
+def _axis(name: str, base: float) -> list[float]:
+    """Envelope intersected with one maintenance window of admissible travel."""
+    lo, hi = ENVELOPE[name]
+    return _levels(max(lo, base - DELTA[name]), min(hi, base + DELTA[name]),
+                   GRID[name])
+
+
 def _grid(model, last: dict[str, float], k: int) -> list[dict[str, float]]:
-    """Every action within the fitted range that moves at most `k` actuators."""
+    """Every in-envelope action that moves at most `k` actuators.
+
+    `model` is consulted only for the guard: `ensemble` refuses to score an
+    actuator with no fitted range, so a model that cannot see the lever cannot
+    search for it either.
+    """
     base: dict[str, float] = {}
     for name in ACTUATORS:
         if name not in last:
             raise ValueError(f"last row has no {name!r}")
         if name not in model.range:
             raise ValueError(
-                f"search space is empty: no fitted range for {name!r} "
-                f"(range = {model.range})")
+                f"model has no fitted range for {name!r}, so it cannot score "
+                f"that actuator (range = {model.range})")
         base[name] = float(last[name])
 
-    axes = {name: _levels(*model.range[name], GRID[name]) for name in ACTUATORS}
+    axes = {name: _axis(name, base[name]) for name in ACTUATORS}
     out = [dict(base)]
     seen = {tuple(sorted(base.items()))}
     for size in range(1, k + 1):
@@ -112,7 +139,7 @@ def _confidence(tau: float, mean: float,
 
 
 def _frontier(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
-    """Pareto set of (cost, risk): cheapest first, risk strictly falling."""
+    """Pareto set of (cost, p95): cheapest first, p95 strictly falling."""
     best = math.inf
     out: list[tuple[float, float]] = []
     for c, r in sorted(set(points)):
@@ -184,14 +211,17 @@ def search(model, last: dict[str, float], tau: float = 0.30, k: int = 1,
         mean, interval = _evaluate(model, last, cand)
         scored.append((cand, cost(cand, last), mean, interval))
 
-    frontier = _frontier([(cst, mean) for _, cst, mean, _ in scored])
+    # Acceptance is on p95, so the frontier is too: a (cost, mean) trade-off
+    # curve would claim points the rule can never accept.
+    frontier = _frontier([(cst, interval[1]) for _, cst, _, interval in scored])
     baseline = _baseline(rows, scored)
     feasible = [s for s in scored if s[3][1] <= tau]
 
     if feasible:
         cand, cst, mean, interval = min(
             feasible, key=lambda s: (s[1], s[2], tuple(sorted(s[0].items()))))
-        if cst == 0.0:
+        moved = any(cand[name] != float(last[name]) for name in ACTUATORS)
+        if not moved:
             return Recommendation("NO_ACTION_REQUIRED", {}, mean, interval[1],
                                   _confidence(tau, mean, interval), 0.0,
                                   baseline, frontier)

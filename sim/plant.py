@@ -48,7 +48,8 @@ if __package__ in (None, ""):     # allow `python sim/plant.py --selftest`
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from core.cost_model import (  # noqa: E402,F401  (re-exported: same names as before)
-    COST_PER_PUMP_RPM, COST_PER_VALVE_UNIT, MAX_PUMP_DELTA, MAX_VALVE_DELTA, cost)
+    COST_PER_PUMP_RPM, COST_PER_VALVE_UNIT, MAX_PUMP_DELTA, MAX_VALVE_DELTA,
+    PUMP_MAX, PUMP_MIN, VALVE_MAX, VALVE_MIN, cost)
 from sim.calibrate import CALIB_PATH, zscore  # noqa: E402
 
 FAIL_THRESHOLD = 0.90
@@ -101,9 +102,7 @@ PUMP_DITHER = _shorter_memory((0.9, 15.0), 0.85)
 VALVE_DITHER_BOUND = 20.0
 PUMP_DITHER_BOUND = 200.0
 
-# actuator travel limits, so a do() cannot drive the plant outside its envelope
-VALVE_MIN, VALVE_MAX = 0.0, 100.0
-PUMP_MIN, PUMP_MAX = 800.0, 3600.0
+# actuator travel limits live in core/cost_model.py and are re-exported above
 
 
 def _load_calib(allow_bootstrap: bool = False) -> dict[str, dict[str, float]]:
