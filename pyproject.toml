@@ -20,3 +20,7 @@ dev = [
     "pytest==9.2.0",
     "httpx==0.29.0",  # fastapi.testclient needs it
 ]
+
+[tool.pytest.ini_options]
+# `uv run pytest` does not put the repo root on sys.path; `python -m pytest` does.
+pythonpath = ["."]
