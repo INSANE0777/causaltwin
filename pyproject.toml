@@ -7,6 +7,7 @@ license = "GPL-3.0-or-later"
 dependencies = [
     "numpy==2.5.5",
     "tigramite==5.2.10.1",
+    "joblib==1.6.0",  # tigramite.pcmci_base imports it but tigramite does not declare it
     "fastapi==0.165.0",
     "pydantic==2.14.4",
     "uvicorn==0.55.0",

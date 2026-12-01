@@ -12,6 +12,7 @@ Versions are the ones in `uv.lock`. "Imported" means a direct `import` in
 | Package | Version | Licence | Used by | Imported |
 |---|---|---|---|---|
 | tigramite | 5.2.10.1 | GPL-3.0-or-later | `core/discover.py` (PCMCI+, LPCMCI) | yes |
+| joblib | 1.6.0 | BSD-3-Clause | `tigramite.pcmci_base` imports it at module level; tigramite's metadata omits it, so it is declared here or a clean install fails | indirect |
 | numpy | 2.5.5 | BSD-3-Clause | `core/`, `app/`, `sim/`, `tests/` | yes |
 | fastapi | 0.165.0 | MIT | `app/api.py` | yes |
 | pydantic | 2.14.4 | MIT | `app/api.py` | yes |
@@ -25,6 +26,7 @@ Versions are the ones in `uv.lock`. "Imported" means a direct `import` in
 |---|---|---|---|
 | scipy | 1.18.1 | BSD-3-Clause | tigramite (ParCorr) |
 | six | 1.17.0 | MIT | tigramite |
+| cloudpickle | 3.1.3 | BSD-3-Clause | joblib |
 | annotated-doc | 0.0.7 | MIT | fastapi |
 | annotated-types | 0.8.0 | MIT | pydantic |
 | anyio | 4.16.0 | MIT | fastapi / starlette |
