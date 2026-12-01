@@ -20,6 +20,8 @@ v3: vibration no longer enters the risk equation (it is a pure symptom of
 maint_age); failure_risk is noisy and z-scored against calib.json; the
 `drift` flag separates the stationary discovery trace from the degrading
 demo trace; `excite` dithers both actuators so their edges are learnable.
+Exogenous drivers are AR(1), not sinusoidal: a time-of-day cycle would
+confound LPCMCI, which needs stationarity.
 """
 
 from __future__ import annotations
@@ -62,42 +64,33 @@ PUMP_DITHER = (0.9, 15.0)
 _CALIB_PATH = Path(__file__).resolve().parents[1] / "calib.json"
 
 
-def _load_calib() -> dict[str, dict[str, float]]:
+def _load_calib(allow_bootstrap: bool = False) -> dict[str, dict[str, float]]:
     try:
         return json.loads(_CALIB_PATH.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        # Bootstrap so the module imports before the first calibrate() run;
-        # calibrate() writes the real file.
+        if not allow_bootstrap:
+            raise FileNotFoundError(
+                f"calib.json not found at {_CALIB_PATH}; "
+                "run `python -m sim.calibrate` to create it") from None
+        # Explicit opt-in (calibrate() does this before the file exists).
         return {v: {"mean": NOMINAL[v], "std": 1.0} for v in ("supply_temp", "pressure")}
-
-
-CALIB = _load_calib()
-
-# B0 places the nominal operating point at exactly RISK_NOMINAL: the two
-# sensor terms are centred by the calibration means, the raw maint_age term
-# by its nominal value.
-B0 = math.log(RISK_NOMINAL / (1.0 - RISK_NOMINAL)) - (
-    W_SUPPLY * zscore(NOMINAL["supply_temp"], CALIB["supply_temp"])
-    + W_PRESSURE * zscore(NOMINAL["pressure"], CALIB["pressure"])
-    + W_MAINT * NOMINAL["maint_age"]
-)
 
 # ---------------------------------------------------------------------------
 # Ground truth: (src, dst, lag, nominal marginal coef).
-# lag 0 = same step, lag n = t-n -> t. Coefs are marginal at NOMINAL and are
-# recorded for documentation and sign-checking; SHD scoring uses existence.
-# `kind` marks multiplicative relations, whose coef is not additive.
-# Risk coefficients are on the logit scale, per nominal standard deviation.
+# lag 0 = same step, lag n = t-n -> t. Coefficients are marginal at the nominal
+# operating point, for documentation and sign-checking only; SHD scoring uses
+# edge existence, and signs are asserted. Risk coefficients are logit-scale
+# marginals (weight / calibration std).
 # ---------------------------------------------------------------------------
 GT_EDGES: list[tuple[str, str, int, float]] = [
     # exogenous -> process
     ("ambient_temp", "supply_temp", 0, +0.25),
     ("load", "supply_temp", 0, +0.06),
-    ("filter_clog", "coolant_flow", 0, -0.60),      # multiplicative penalty
-    ("filter_clog", "pressure", 0, +1.20),
+    ("filter_clog", "coolant_flow", 0, -0.490),
+    ("filter_clog", "pressure", 0, +0.416),
     # actuators -> process (transport lag)
-    ("pump_rpm", "coolant_flow", 2, +0.55),         # multiplicative gain
-    ("valve_pos", "coolant_flow", 1, +0.0068),      # multiplicative gain
+    ("pump_rpm", "coolant_flow", 2, +0.354),        # per 1000 rpm
+    ("valve_pos", "coolant_flow", 1, +0.0068),
     ("valve_pos", "pressure", 0, -0.019),
     ("pump_rpm", "vibration", 1, +0.0004),
     # process -> process
@@ -111,8 +104,8 @@ GT_EDGES: list[tuple[str, str, int, float]] = [
     ("maint_age", "vibration", 0, +1.50),
     ("maint_age", "failure_risk", 0, W_MAINT),
     # outcome (vibration is deliberately absent)
-    ("supply_temp", "failure_risk", 0, W_SUPPLY / CALIB["supply_temp"]["std"]),
-    ("pressure", "failure_risk", 0, W_PRESSURE / CALIB["pressure"]["std"]),
+    ("supply_temp", "failure_risk", 0, +1.777),
+    ("pressure", "failure_risk", 0, +9.053),
 ]
 
 HIDDEN = {"maint_age"}
@@ -161,8 +154,17 @@ class Plant:
     noise: float = 0.01
     drift: bool = True
     excite: bool = False
+    allow_bootstrap: bool = False
 
     def __post_init__(self) -> None:
+        # Raises FileNotFoundError unless bootstrap is explicitly allowed.
+        self.calib = _load_calib(self.allow_bootstrap)
+        # B0 places the nominal operating point at exactly RISK_NOMINAL.
+        self.b0 = math.log(RISK_NOMINAL / (1.0 - RISK_NOMINAL)) - (
+            W_SUPPLY * zscore(NOMINAL["supply_temp"], self.calib["supply_temp"])
+            + W_PRESSURE * zscore(NOMINAL["pressure"], self.calib["pressure"])
+            + W_MAINT * NOMINAL["maint_age"]
+        )
         self.rng = random.Random(self.seed)
         self.t = 0
         self.failed = False
@@ -263,9 +265,9 @@ class Plant:
         )
 
         z = (
-            B0
-            + W_SUPPLY * zscore(s["supply_temp"], CALIB["supply_temp"])
-            + W_PRESSURE * zscore(s["pressure"], CALIB["pressure"])
+            self.b0
+            + W_SUPPLY * zscore(s["supply_temp"], self.calib["supply_temp"])
+            + W_PRESSURE * zscore(s["pressure"], self.calib["pressure"])
             + W_MAINT * s["maint_age"]
         )
         s["failure_risk"] = _clamp(_sigmoid(z) + jitter(1), 0.0, 1.0)
@@ -297,7 +299,10 @@ def simulate(steps: int = 600, *, fault_rate: float = 0.0016, fault_from: int = 
     """
     plant = Plant(seed=seed, drift=drift, excite=excite)
     rows: list[dict[str, float]] = []
+    fault_start = max(1, fault_from)
     for t in range(1, steps + 1):
+        if fault_rate > 0 and t == fault_start:
+            plant.events.append({"t": t, "type": "filter_changed"})
         fault = {"clog": fault_rate} if (fault_rate and t >= fault_from) else None
         act = action if (action and action_at is not None and t >= action_at) else None
         rows.append(plant.step(act, fault))

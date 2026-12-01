@@ -27,9 +27,12 @@ def zscore(value: float, stats: dict[str, float]) -> float:
 def calibrate(steps: int = 300, seed: int = 11) -> dict[str, dict[str, float]]:
     """Run nominal operation once and write per-variable mean/std to calib.json."""
     # Lazy: sim.plant imports zscore from this module at import time.
-    from sim.plant import HIDDEN, OBSERVED, simulate
+    from sim.plant import HIDDEN, OBSERVED, Plant
 
-    _, rows, _ = simulate(steps, seed=seed, fault_rate=0.0, drift=False, excite=True)
+    # Bootstrap is the one legitimate use: the first calibration runs before
+    # calib.json exists. Rows match simulate(fault_rate=0.0, drift=False, excite=True).
+    plant = Plant(seed=seed, drift=False, excite=True, allow_bootstrap=True)
+    rows = [plant.step() for _ in range(steps)]
 
     stats: dict[str, dict[str, float]] = {}
     for var in OBSERVED + sorted(HIDDEN):

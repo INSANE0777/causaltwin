@@ -37,3 +37,29 @@ def test_pump_is_dominated():                    # AC-4, AC-10
 def test_constant_channel_does_not_poison_zscore():   # Review Focus 4
     from sim.calibrate import zscore
     assert zscore(22.0, {"mean": 22.0, "std": 0.0}) == 0.0
+
+def test_event_channel_is_alive():
+    _, _, events = simulate(600)
+    assert any(e["type"] == "filter_changed" for e in events)
+    _, _, quiet = simulate(300, fault_rate=0.0)
+    assert isinstance(quiet, list)
+
+def test_setpoint_change_emits_event():
+    _, _, events = simulate(420, action_at=300, action={"valve_pos": 100.0})
+    assert any(e["type"] == "valve_adjusted" and e["t"] >= 300 for e in events)
+
+def test_gt_signs_match_physics():
+    sign = {(s, d): c for s, d, _, c in GT_EDGES}
+    assert sign[("filter_clog", "coolant_flow")] < 0      # clog chokes flow
+    assert sign[("valve_pos", "pressure")] < 0            # opening the valve drops pressure
+    assert sign[("pump_rpm", "vibration")] > 0            # faster pump, more vibration
+    assert sign[("coolant_flow", "supply_temp")] < 0      # more flow, colder supply
+
+def test_exogenous_variability_is_not_degenerate():
+    _, rows, _ = simulate(600, fault_rate=0.0, drift=False, excite=True)
+    load = [r["load"] for r in rows]
+    amb = [r["ambient_temp"] for r in rows]
+    mean = lambda xs: sum(xs) / len(xs)
+    std = lambda xs: (sum((x - mean(xs)) ** 2 for x in xs) / len(xs)) ** 0.5
+    assert std(load) >= 1.5
+    assert std(amb) >= 0.3
