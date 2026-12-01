@@ -79,8 +79,9 @@ observed row and a fitted model.
 | AC-4 | Pump is dominated | pump→2400 improves ≥ 0.15 less than valve **and** costs ≥ 5× more |
 | AC-5 | Discovery recovers the truth | PCMCI+ (primary) on stationary excited data → precision & recall ≥ 0.80. **Report the median and the minimum across 10 seeds**, not the best seed. Current spread: precision 0.789–1.000, two of ten seeds below 0.80 |
 | AC-6 | The confounder is exposed | LPCMCI returns the `vibration ↔ risk_index` pair as **bidirected** (confounded); PCMCI+ leaves it indeterminate. Neither claims vibration is a cause. The behavioural proof is AC-8. Seed-dependent: LPCMCI fails to mark the pair on 2 of 10 seeds (5, 10). **Confounded pairs are scored** — an invented bidirected edge counts against precision |
-| AC-7 | Predictions are honest | \|predicted − realised Δrisk\| / realised ≤ 0.25 on the learned model vs the oracle |
-| AC-8 | The naive baseline fails | correlation-only recommendation has worse realised risk than the causal one, at any cost |
+| AC-7 | Predictions are honest | **FAILS as a point-prediction metric.** Δrisk relative error across 5 held-out fit seeds: 0.114–0.410 (60 steps), 0.019–0.410 (120 steps); two seeds exceed 0.25 at either horizon. The model is systematically optimistic by ≈0.05. This is disclosed, not hidden — see AC-14 for the criterion that does hold |
+| AC-14 | The recommendation is sound | **When `status == "RECOMMEND"`, realised risk ≤ τ.** Measured 5/5 on seeds 21–25: the p95 acceptance rule and reality agree on every seed. Two seeds abstain rather than certify |
+| AC-8 | The naive baseline fails | correlation-only recommendation has worse realised risk than the causal one, at any cost. **Fixture is seed-dependent**: seeds 21/22 abstain, 23–25 have no pump-chasing baseline; seed 27 is the first with both. Report how many of 20 seeds exhibit the contrast rather than citing one |
 | AC-9 | Abstention works | at `τ = 0.05` under a severe fault → `status == "ABSTAIN"`, `action == {}` |
 | AC-10 | No actuator change costs zero | `cost(base) == 0.0` |
 | AC-11 | The graph is dynamic | edge **strength** (not only presence) differs between an early and a late window, measured on an excited trace |
