@@ -10,7 +10,7 @@ answer key is at fault - not the recovering method.
 import numpy as np
 
 from sim.plant import GT_EDGES, HIDDEN, OBSERVED, simulate
-from core.discover import TAU_MAX
+from core.discover import TAU_MAX, TRUTH_CONFOUNDED
 
 FLOOR = 0.10
 T = 4000
@@ -21,6 +21,17 @@ LAGS = TAU_MAX
 def test_tau_max_covers_every_lag():
     from core.discover import TAU_MAX
     assert max(lag for _, _, lag, _ in GT_EDGES) <= TAU_MAX
+
+
+def test_truth_confounded_is_derived_from_gt():
+    # The declared pair is the two observed children of the lag-0 hidden node.
+    children = [
+        dst if src in HIDDEN else src
+        for src, dst, lag, *_ in GT_EDGES
+        if lag == 0 and (src in HIDDEN or dst in HIDDEN)
+    ]
+    assert TRUTH_CONFOUNDED == {tuple(sorted(children))}
+    assert TRUTH_CONFOUNDED == {("risk_index", "vibration")}
 
 
 def _parents() -> dict[str, list[tuple[str, int]]]:

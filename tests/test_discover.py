@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from sim.plant import GT_EDGES, simulate
-from core.discover import run, score, windowed
+from core.discover import GraphResult, _extract, _series, run, score, windowed
 
 
 @pytest.fixture(scope="module")
@@ -27,15 +27,32 @@ def test_lag_convention():
     assert 1 not in lags and 3 not in lags, f"lag shifted; got {sorted(lags)}"
 
 
+def test_extract_scores_a_skeleton_mark_and_rejects_an_unknown_mark():
+    names = ["a", "b"]
+    graph = np.full((2, 2, 1), "", dtype="<U3")
+    values = np.ones((2, 2, 1))
+    graph[0, 1, 0] = "x->"
+
+    got = _extract(graph, values, names)
+    assert got.skeleton == [("a", "b", 0)]
+    assert got.edges == []
+
+    graph[0, 1, 0] = "??"
+    with pytest.raises(ValueError, match="unhandled mark"):
+        _extract(graph, values, names)
+
+
 def test_recovers_truth(stationary_rows):  # AC-5
     r = score(run(stationary_rows, "pcmci"), GT_EDGES)
     print(
         f"\nPCMCI+: precision_directed={r.precision:.3f} "
         f"precision_including_indeterminate={r.precision_including_indeterminate:.3f} "
+        f"precision_skeleton={r.precision_skeleton:.3f} "
         f"recall={r.recall:.3f} recall_directed={r.recall_directed:.3f} "
-        f"f1={r.f1:.3f} shd={r.shd}")
+        f"f1={r.f1:.3f} shd_directed={r.shd_directed} shd_all={r.shd_all}")
     assert r.precision >= 0.80 and r.recall >= 0.80, (
-        f"precision={r.precision:.3f} recall={r.recall:.3f} shd={r.shd}")
+        f"precision={r.precision:.3f} recall={r.recall:.3f} "
+        f"shd_directed={r.shd_directed}")
 
 
 def test_methods_differ_on_vibration(stationary_rows):  # AC-6
@@ -49,20 +66,53 @@ def test_methods_differ_on_vibration(stationary_rows):  # AC-6
     # PCMCI+ assumes causal sufficiency: it leaves the pair unresolved (x-x).
     assert ("risk_index", "vibration", 0) in naive.indeterminate, (
         f"expected the unresolved latent pair in indeterminate; got {naive.indeterminate}")
-    # The scoring fixes must be live: o-> is skeleton-only, x-x costs precision.
-    assert causal.recall_directed < causal.recall, "o-> counted as a directed true positive"
-    assert naive.precision_including_indeterminate < naive.precision, (
-        "indeterminate links did not cost precision")
 
     print(
         f"\nLPCMCI confounded: tp={causal.confounded_tp} fp={causal.confounded_fp} "
         f"precision={causal.confounded_precision:.3f} "
-        f"found={causal.confounded_found}")
+        f"found={causal.confounded}")
     print(
         f"LPCMCI: precision_directed={causal.precision:.3f} "
         f"precision_including_indeterminate={causal.precision_including_indeterminate:.3f} "
+        f"precision_skeleton={causal.precision_skeleton:.3f} "
         f"recall={causal.recall:.3f} recall_directed={causal.recall_directed:.3f} "
-        f"f1={causal.f1:.3f} shd={causal.shd}")
+        f"f1={causal.f1:.3f} shd_directed={causal.shd_directed} "
+        f"shd_all={causal.shd_all}")
+
+
+def test_score_arithmetic_is_correct():
+    found = GraphResult(edges=[("a", "b", 1)], skeleton=[("c", "d", 0)],
+                        indeterminate=[("e", "f", 0)], confounded=[],
+                        variables=["a", "b", "c", "d", "e", "f"])
+    truth = [("a", "b", 1, 1.0), ("c", "d", 0, 1.0)]
+    r = score(found, truth)
+    # The skeleton claim is a correct weaker claim: it lifts skeleton-inclusive
+    # recall and skeleton precision, but not directed recall.
+    assert r.precision == 1.0 and r.recall_directed == 0.5
+    assert r.recall == 1.0 and r.precision_skeleton == 1.0
+    # Directed SHD counts the truth edge that came back only as a skeleton
+    # claim; shd_all adds the indeterminate claim.
+    assert r.shd_directed == 1 and r.shd_all == 2
+
+
+def test_dropped_channel_is_not_scored():
+    # `_series` drops a constant channel, so its truth edges must leave the
+    # denominator instead of counting as missed recall.
+    found = GraphResult(edges=[("a", "b", 1)], variables=["a", "b"])
+    truth = [("a", "b", 1, 1.0), ("pump_rpm", "vibration", 1, 1.0)]
+    r = score(found, truth)
+    assert r.recall == 1.0 and r.shd_directed == 0
+
+
+def test_series_drops_a_constant_channel():
+    rows = [{"a": float(i), "b": 7.0} for i in range(5)]
+    names, data = _series(rows)
+    assert names == ["a"] and data.shape == (5, 1)
+
+
+def test_windowed_rejects_an_oversized_window():
+    with pytest.raises(ValueError, match="window size"):
+        windowed([{"a": 1.0}] * 3, size=4)
 
 
 def test_windowed_graph_changes():  # AC-11

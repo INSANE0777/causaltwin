@@ -97,22 +97,26 @@ Trace: `simulate(4000, fault_rate=0.0, drift=False, excite=True)`, 12 observed v
 `tau_min=0`, `tau_max=2` (the plant's maximum transport delay), `pc_alpha=0.05`.
 
 PAG marks are scored by claim strength. `-->` is a directed claim and the only kind that can
-be a directed true positive. `o->` is a skeleton claim: it counts toward skeleton-inclusive
-recall, never toward directed precision or recall. `o-o`/`x-x` are indeterminate and count
-as errors in `precision_including_indeterminate`. `<->` claims latent confounding, scored
-against the single declared pair `vibration ↔ risk_index`.
+be a directed true positive. `o->`/`x->` are skeleton claims: they count toward
+skeleton-inclusive recall, never toward directed precision or recall. `o-o`/`x-x` are
+indeterminate and count as errors in `precision_including_indeterminate`. `<->` claims
+latent confounding, scored against the single declared pair. `shd_directed` is the
+symmetric difference of directed edges; `shd_all` also charges for indeterminate links and
+for skeleton claims that are not true edges.
 
-| Method | precision_directed | precision_including_indeterminate | recall | recall_directed | F1 | SHD | skeleton TP/claims | confounded_precision | Runtime | Role |
-|---|---|---|---|---|---|---|---|---|---|---|
-| PCMCI+ | **1.000** | **0.889** | **1.000** | **1.000** | **1.000** | **0** | 0/0 | 0.000 (0 claims) | 0.9 s | primary |
-| LPCMCI | 1.000 | 1.000 | 1.000 | 0.938 | 0.968 | 1 | 1/3 | 0.500 (1 TP, 1 FP) | 4.5 s | confounder contrast |
+| Method | precision_directed | precision_including_indeterminate | precision_skeleton | recall | recall_directed | F1 | shd_directed | shd_all | confounded_precision | Runtime | Role |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| PCMCI+ | **1.000** | **0.889** | 0.000 (0 claims) | **1.000** | **1.000** | **1.000** | **0** | **2** | 0.000 (0 claims) | 0.9 s | primary |
+| LPCMCI | 1.000 | 1.000 | 0.333 | 1.000 | 0.938 | 0.968 | 1 | 3 | 0.500 (1 TP, 1 FP) | 4.2 s | confounder contrast |
 
 PCMCI+'s two indeterminate pairs are `vibration ↔ risk_index` (`x-x`) and
 `compressor_duty ↔ filter_clog` (`o-o`); counting them as errors costs the 1.000 → 0.889
-precision. LPCMCI has no indeterminate links, but three skeleton (`o->`) claims: the true
+precision. Its `shd_directed` is 0 but `shd_all` is 2, so the unoriented claims are no
+longer free. LPCMCI has no indeterminate links, but three skeleton (`o->`) claims: the true
 `pump_rpm → coolant_flow@2` and two false extras, `compressor_duty → filter_clog@0` and
 `filter_clog → vibration@1`. That is why its directed recall is 15/16 while its
-skeleton-inclusive recall is 16/16.
+skeleton-inclusive recall is 16/16, why `precision_skeleton` is 1/3, and why `shd_all` is
+3: the missing directed `pump_rpm → coolant_flow@2` plus the two false skeleton claims.
 
 **Gate: PASS.** PCMCI+ is promoted to primary per SPEC risk 1 ("fall back to PCMCI+ and
 say so"): with no contemporaneous edges to orient, its causal-sufficiency assumption costs
@@ -139,25 +143,31 @@ Task 4's protocol, held out across five parameter seeds: the graph is recovered 
 PCMCI+ on the stationary seed-7 trace (`simulate(3000, fault_rate=0.0, drift=False,
 excite=True)`); the parameters are fitted on a fault-excited trace
 (`simulate(600, fault_rate=0.0016, drift=True, excite=True, seed=21+i)`) and evaluated on
-seed 7 at step 300, over the 120-step horizon (t = 300 → 420). "Predicted" is the
-`rollout` point estimate — the same estimator as `tests/test_model.py`. The recommendation
-reports the `ensemble` mean, which also passes the no-action level but compresses Δrisk
-(seed 21: 0.142 predicted vs 0.211 realised), so it is not the number used for AC-7. The
-action is the cost-aware minimum from `search(..., tau=0.30)`; it is a valve move on every
-seed, with the pump held at 2100 rpm.
+seed 7 at step 300, over the 120-step horizon (t = 300 → 420). The recommendation reports
+the `ensemble` mean; AC-7 scores the `rollout` point estimate, the same estimator as
+`tests/test_model.py`. The action is the cost-aware minimum from `search(..., tau=0.30)`;
+it is a valve move, with the pump held at 2100 rpm. The recovered `risk_index` parents are
+lag-1 only, so the corrected step-1 lag handling in `rollout` leaves these predictions
+unchanged. The optimiser did move, because `ensemble` now divides the per-step residual by
+`sqrt(steps)` instead of compounding the extrapolation factor. The level column was
+re-measured from scratch; the earlier table's level values did not reproduce on its own
+commit either.
 
-| fit seed | valve | no-action pred | no-action realised | rel. error | Δrisk pred | Δrisk realised | rel. error |
-|---|---|---|---|---|---|---|---|
-| 21 | 59.19 | 0.4415 | 0.4968 | 0.112 | 0.1954 | 0.2112 | 0.075 |
-| 22 | 58.32 | 0.4365 | 0.4968 | 0.122 | 0.1601 | 0.1714 | 0.066 |
-| 23 | 59.26 | 0.4698 | 0.4968 | 0.054 | 0.2093 | 0.2144 | 0.024 |
-| 24 | 58.19 | 0.3981 | 0.4968 | 0.199 | 0.1477 | 0.1651 | 0.106 |
-| 25 | 58.98 | 0.4548 | 0.4968 | 0.085 | 0.1945 | 0.2017 | 0.036 |
-| **min / median / max** | | | | **0.054 / 0.112 / 0.199** | | | **0.024 / 0.066 / 0.106** |
+| fit seed | valve | cost | predicted risk | realised risk | no-action pred | no-action realised | level rel. error | Δrisk pred | Δrisk realised | Δrisk rel. error |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 21 | 58.36 | 3.36 | 0.2795 | 0.3237 | 0.4067 | 0.4968 | 0.181 | 0.1266 | 0.1732 | 0.269 |
+| 22 | 58.32 | 3.32 | 0.2758 | 0.3254 | 0.4418 | 0.4968 | 0.111 | 0.1654 | 0.1714 | 0.035 |
+| 23 | 58.39 | 3.39 | 0.2980 | 0.3223 | 0.4431 | 0.4968 | 0.108 | 0.1444 | 0.1746 | 0.173 |
+| 24 | 57.33 | 2.33 | 0.2860 | 0.3741 | 0.3720 | 0.4968 | 0.251 | 0.0853 | 0.1227 | 0.305 |
+| 25 | 58.19 | 3.19 | 0.2941 | 0.3318 | 0.4322 | 0.4968 | 0.130 | 0.1375 | 0.1650 | 0.167 |
+| **min / median / max** | | | | | | | **0.108 / 0.130 / 0.251** | | | **0.035 / 0.173 / 0.305** |
 
-**Gate: PASS.** Both distributions are entirely below the 0.25 threshold; the worst seed
-is 0.199 on the no-action level and 0.106 on Δrisk. The recommendation clears τ = 0.30 in
-prediction on all five; the realised risk after the action is 0.282–0.332, so two seeds
-land marginally above τ at this horizon. The level prediction is honest, the guarantee is
-not absolute — the same limitation the ensemble interval is there to show.
+**Gate: FAIL.** The no-action level is inside 0.25 on four seeds and 0.251 on seed 24;
+Δrisk misses the bound on seed 21 (0.269) and seed 24 (0.305). The predicted risk after
+the action clears τ = 0.30 on all five (0.276–0.298), but the realised risk clears it on
+none (0.322–0.374). The corrected ensemble is informative but under-covers: it carries the
+one-step residual at the horizon and ignores parameter and accumulated-horizon
+uncertainty, so the search stops at a smaller valve move than the realised plant
+justifies. That is the honest cost of fixing the extrapolation saturation, not a threshold
+change.
 

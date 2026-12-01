@@ -1,10 +1,12 @@
+import math
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from sim.plant import simulate
 from core.discover import GraphResult, run
-from core.model import ensemble, fit, rollout
+from core.model import StructuralModel, ensemble, fit, rollout
 
 
 @pytest.fixture(scope="module")
@@ -35,10 +37,12 @@ def test_fit_records_the_training_range(stationary_rows, recovered):
     )
 
 
-def test_rollout_pins_the_actuator(stationary_rows, recovered):
+def test_rollout_pins_the_actuator(stationary_rows):
     # Give the valve an equation it would otherwise follow, so this proves
     # do() overrides the structural equation rather than merely adding a pin.
-    g = GraphResult(edges=list(recovered.edges) + [("pump_rpm", "valve_pos", 1)])
+    g = GraphResult(edges=[("pump_rpm", "valve_pos", 1),
+                           ("valve_pos", "pressure", 1),
+                           ("pressure", "risk_index", 1)])
     m = fit(stationary_rows, g)
     assert m.parents["valve_pos"] == [("pump_rpm", 1)]
     last = stationary_rows[-1]
@@ -48,6 +52,62 @@ def test_rollout_pins_the_actuator(stationary_rows, recovered):
     assert all(r["valve_pos"] == 100.0 for r in high)
     assert all(r["valve_pos"] == 60.0 for r in low)
     assert high[-1]["valve_pos"] == 100.0 and low[-1]["valve_pos"] == 60.0
+
+
+def test_rollout_reads_lag_two_from_history():
+    m = StructuralModel(
+        parents={"P": [], "risk_index": [("P", 2)]},
+        coef={"P": {"const": 0.0},
+              "risk_index": {"const": 0.0, "P@2": 1.0}},
+        resid={"P": 0.0, "risk_index": 0.0},
+        range={"P": (0.0, 100.0), "risk_index": (-10.0, 10.0)},
+        ar={"P": 0.0, "risk_index": 0.0})
+    last = {"P": 19.0, "risk_index": 0.0}
+    history = [{"P": 18.0, "risk_index": 0.0}, last]
+
+    out = rollout(m, last, {}, 1, history=history)
+    assert out[0]["risk_index"] == 18.0
+
+    # Without history the lag-2 row for step 1 is unknown, so the term is
+    # skipped; step 2 has the real row and reads it.
+    out = rollout(m, last, {}, 2)
+    assert out[0]["risk_index"] == 0.0
+    assert out[1]["risk_index"] == 19.0
+
+
+def test_do_rejects_derived_and_unmodelled_targets(stationary_rows, recovered):
+    m = fit(stationary_rows, recovered)
+    last = stationary_rows[-1]
+    with pytest.raises(ValueError, match="derived"):
+        rollout(m, last, {"failure_risk": 0.99}, 2)
+    with pytest.raises(ValueError, match="no equation"):
+        rollout(m, last, {"maint_age": 0.5}, 2)
+
+
+def test_collinear_parents_are_rejected():
+    rng = np.random.default_rng(1)
+    rows = [{"a": float(x), "b": float(x), "risk_index": float(y)}
+            for x, y in zip(rng.normal(size=20), rng.normal(size=20))]
+    g = GraphResult(edges=[("a", "risk_index", 1), ("b", "risk_index", 1)])
+    with pytest.raises(ValueError, match="collinear parents"):
+        fit(rows, g)
+
+
+def test_fit_rejects_a_three_row_design():
+    rows = [{"a": float(i), "risk_index": float(i)} for i in range(3)]
+    g = GraphResult(edges=[("a", "risk_index", 1)])
+    with pytest.raises(ValueError, match="need more than"):
+        fit(rows, g)
+
+
+def test_fit_ignores_a_self_edge():
+    rng = np.random.default_rng(2)
+    rows = [{"a": float(x), "risk_index": float(y)}
+            for x, y in zip(rng.normal(size=20), rng.normal(size=20))]
+    g = GraphResult(edges=[("a", "a", 1), ("a", "risk_index", 1)])
+    m = fit(rows, g)
+    assert m.parents["a"] == []
+    assert "a@1" not in m.coef["a"]
 
 
 def test_rollout_reproduces_the_oracle_roughly(stationary_rows, recovered):  # AC-7 shape
@@ -73,11 +133,51 @@ def test_ensemble_widens_outside_fitted_range(stationary_rows, recovered):
     inside = (lo + hi) / 2.0
     far = hi + 5.0 * (hi - lo)
 
-    _, (in_lo, in_hi) = ensemble(m, last, {"valve_pos": inside}, 60, seed=0)
-    _, (far_lo, far_hi) = ensemble(m, last, {"valve_pos": far}, 60, seed=0)
-    assert (far_hi - far_lo) > (in_hi - in_lo), (
-        f"interval did not widen: in [{in_lo:.4f}, {in_hi:.4f}] "
-        f"far [{far_lo:.4f}, {far_hi:.4f}]")
+    in_interval = ensemble(m, last, {"valve_pos": inside}, 60, seed=0)[1]
+    far_interval = ensemble(m, last, {"valve_pos": far}, 60, seed=0)[1]
+    # The residual scale is the logit width: `failure_risk` is a sigmoid, so a
+    # probability interval compresses near 0 even while the model's uncertainty
+    # has grown. Logit is the scale `factor` multiplies.
+    in_width = _logit_width(in_interval)
+    far_width = _logit_width(far_interval)
+    assert far_width > in_width, (
+        f"interval did not widen: in {in_interval} (logit width {in_width:.4f}) "
+        f"far {far_interval} (logit width {far_width:.4f})")
+
+
+def _logit_width(interval: tuple[float, float]) -> float:
+    lo, hi = interval
+    return math.log(hi / (1.0 - hi)) - math.log(lo / (1.0 - lo))
+
+
+def test_extrapolation_interval_is_informative_and_monotone(stationary_rows, recovered):
+    m = fit(stationary_rows, recovered)
+    last = stationary_rows[-1]
+    lo, hi = m.range["valve_pos"]
+    width = hi - lo
+
+    near = ensemble(m, last, {"valve_pos": hi + 2.0 * width}, 60, seed=0)[1]
+    far = ensemble(m, last, {"valve_pos": hi + 3.0 * width}, 60, seed=0)[1]
+    near_width = near[1] - near[0]
+    far_width = far[1] - far[0]
+    assert near_width < 0.9, f"saturated interval at +2 widths: {near_width:.3f}"
+    assert far_width > near_width, (
+        f"interval did not keep growing: +2 width {near_width:.3f}, "
+        f"+3 width {far_width:.3f}")
+
+
+def test_ensemble_interval_is_stable_at_the_default_n(stationary_rows, recovered):
+    m = fit(stationary_rows, recovered)
+    last = stationary_rows[-1]
+    lo, hi = m.range["valve_pos"]
+    action = {"valve_pos": (lo + hi) / 2.0}
+
+    _, small = ensemble(m, last, action, 60, n=25, seed=0)
+    _, big = ensemble(m, last, action, 60, n=200, seed=0)
+    small_width = small[1] - small[0]
+    big_width = big[1] - big[0]
+    assert abs(small_width - big_width) / big_width < 0.10, (
+        f"n=25 width {small_width:.4f} vs n=200 width {big_width:.4f}")
 
 
 def test_model_keeps_state_during_rollout(recovered):

@@ -11,9 +11,9 @@ discovery. `tau` in tigramite is exactly the ground truth's `lag n = t-n -> t`
 (proved in test_lag_convention).
 
 PAG marks are scored by claim strength. `-->` is a directed claim and the only
-kind that can be a directed true positive. `o->` is a skeleton claim: it counts
-toward skeleton-inclusive recall, never toward directed precision or recall.
-`o-o`/`x-x` are indeterminate and count as errors in
+kind that can be a directed true positive. `o->`/`x->` are skeleton claims: they
+count toward skeleton-inclusive recall, never toward directed precision or
+recall. `o-o`/`x-x` are indeterminate and count as errors in
 `precision_including_indeterminate`. `<->` claims latent confounding, scored
 against the single declared pair.
 """
@@ -21,6 +21,7 @@ against the single declared pair.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from itertools import combinations
 
 import numpy as np
 from tigramite.data_processing import DataFrame
@@ -28,40 +29,63 @@ from tigramite.independence_tests.parcorr import ParCorr
 from tigramite.lpcmci import LPCMCI
 from tigramite.pcmci import PCMCI
 
-from sim.plant import DISPLAY_ONLY, HIDDEN
+from sim.plant import DISPLAY_ONLY, GT_EDGES, HIDDEN
 
 TAU_MAX = 2
+# The conventional 5% CI-test size, fixed before scoring so AC-5 cannot be
+# met by tuning the test to the trace.
 PC_ALPHA = 0.05
-# The only declared latent pair. Pairs are stored sorted (see `_extract`).
-TRUTH_CONFOUNDED = {tuple(sorted(("vibration", "risk_index")))}
+
+
+def _latent_pairs() -> set[tuple[str, str]]:
+    """Observed variables that share a lag-0 hidden parent are confounded."""
+    children: dict[str, set[str]] = {}
+    for src, dst, lag, *_ in GT_EDGES:
+        if lag != 0:
+            continue
+        hidden, child = (src, dst) if src in HIDDEN else (dst, src)
+        if hidden in HIDDEN and child not in HIDDEN:
+            children.setdefault(hidden, set()).add(child)
+    return {
+        tuple(sorted(pair))
+        for kids in children.values()
+        for pair in combinations(sorted(kids), 2)
+    }
+
+
+# The declared latent pair, derived from the plant rather than restated.
+TRUTH_CONFOUNDED = _latent_pairs()
+# Every tigramite PAG mark, scored by the strength of the claim it makes.
+# A ``None`` kind is the reverse cell of a contemporaneous link, which the
+# forward cell already recorded.
+MARK_KIND = {
+    "-->": "directed", "o->": "skeleton", "x->": "skeleton",
+    "o-o": "indet", "x-x": "indet",
+    "<--": None, "<-o": None, "<-x": None, "<->": "conf",
+}
 
 
 @dataclass
 class GraphResult:
     edges: list[tuple[str, str, int]] = field(default_factory=list)
     confounded: list[tuple[str, str]] = field(default_factory=list)
-    shd: int = 0
+    shd_directed: int = 0
+    shd_all: int = 0
     precision: float = 0.0
     recall: float = 0.0
     f1: float = 0.0
-    # New scoring detail: keeps the weaker claims visible instead of dropping
-    # them, so a method cannot get them for free.
+    # Weaker claims stay visible instead of being dropped, so a method cannot
+    # get them for free.
     skeleton: list[tuple[str, str, int]] = field(default_factory=list)
     indeterminate: list[tuple[str, str, int]] = field(default_factory=list)
-    confounded_found: list[tuple[str, str]] = field(default_factory=list)
+    variables: list[str] = field(default_factory=list)
     strength: dict[tuple[str, str, int], float] = field(default_factory=dict)
     precision_including_indeterminate: float = 0.0
+    precision_skeleton: float = 0.0
     recall_directed: float = 0.0
     confounded_tp: int = 0
     confounded_fp: int = 0
     confounded_precision: float = 0.0
-
-    def __post_init__(self) -> None:
-        # `confounded` predates `confounded_found`; keep them as one value.
-        if self.confounded and not self.confounded_found:
-            self.confounded_found = list(self.confounded)
-        elif self.confounded_found and not self.confounded:
-            self.confounded = list(self.confounded_found)
 
 
 def _series(rows: list[dict[str, float]]) -> tuple[list[str], np.ndarray]:
@@ -95,15 +119,22 @@ def _extract(graph: np.ndarray, values: np.ndarray, names: list[str]) -> GraphRe
                     continue
                 link = str(graph[i, j, tau])
                 value = abs(float(values[i, j, tau]))
-                if link == "-->":
+                if link in MARK_KIND:
+                    kind = MARK_KIND[link]
+                elif link:
+                    raise ValueError(
+                        f"unhandled mark {link!r} at ({i},{j},{tau})")
+                else:
+                    continue
+                if kind == "directed":
                     edge = (names[i], names[j], tau)
                     directed.add(edge)
                     strength[edge] = value
-                elif link == "o->":
+                elif kind == "skeleton":
                     edge = (names[i], names[j], tau)
                     skeleton.add(edge)
                     strength.setdefault(edge, value)
-                elif link in ("o-o", "x-x"):
+                elif kind == "indet":
                     if tau == 0:
                         lo, hi = sorted((names[i], names[j]))
                         edge = (lo, hi, 0)
@@ -111,14 +142,15 @@ def _extract(graph: np.ndarray, values: np.ndarray, names: list[str]) -> GraphRe
                         edge = (names[i], names[j], tau)
                     indeterminate.add(edge)
                     strength.setdefault(edge, value)
-                elif link == "<->":
+                elif kind == "conf":
                     confounded.add(tuple(sorted((names[i], names[j]))))
 
     return GraphResult(
         edges=sorted(directed),
         skeleton=sorted(skeleton),
         indeterminate=sorted(indeterminate),
-        confounded_found=sorted(confounded),
+        confounded=sorted(confounded),
+        variables=names,
         strength=strength,
     )
 
@@ -141,10 +173,14 @@ def score(found: GraphResult, truth) -> GraphResult:
     # Edges touching a hidden or display-only variable are not discoverable
     # sensor channels and cannot be scored.
     unobservable = HIDDEN | DISPLAY_ONLY
+    variables = set(found.variables)
     truth_edges = {
         (str(src), str(dst), int(lag))
         for src, dst, lag, *_ in truth
         if src not in unobservable and dst not in unobservable
+        # A channel `_series` dropped was never scored, so its truth edges
+        # must not count against recall either.
+        and str(src) in variables and str(dst) in variables
     }
 
     got = set(found.edges)
@@ -154,7 +190,8 @@ def score(found: GraphResult, truth) -> GraphResult:
 
     # A skeleton claim may satisfy skeleton-inclusive recall, never directed
     # precision or recall.
-    tp_skeleton = len(set(found.skeleton) & truth_edges)
+    skeleton = set(found.skeleton)
+    tp_skeleton = len(skeleton & truth_edges)
     recall = ((tp + tp_skeleton) / len(truth_edges)) if truth_edges else 0.0
     # F1 stays directed-only so a skeleton claim cannot lift it.
     f1 = (2 * precision * recall_directed / (precision + recall_directed)
@@ -165,24 +202,30 @@ def score(found: GraphResult, truth) -> GraphResult:
     indeterminate = set(found.indeterminate)
     denom = len(got) + len(indeterminate)
     precision_including_indeterminate = tp / denom if denom else 0.0
+    precision_skeleton = tp_skeleton / len(skeleton) if skeleton else 0.0
 
-    found_conf = set(found.confounded_found or found.confounded)
+    found_conf = set(found.confounded)
     conf_tp = len(found_conf & TRUTH_CONFOUNDED)
     conf_fp = len(found_conf - TRUTH_CONFOUNDED)
     conf_precision = conf_tp / (conf_tp + conf_fp) if conf_tp + conf_fp else 0.0
 
+    shd_directed = len(got ^ truth_edges)
+    shd_all = (shd_directed + len(indeterminate)
+               + len(skeleton - truth_edges))
     return GraphResult(
         edges=sorted(got),
         confounded=sorted(found_conf),
-        shd=len(got ^ truth_edges),
+        shd_directed=shd_directed,
+        shd_all=shd_all,
         precision=precision,
         recall=recall,
         f1=f1,
         skeleton=sorted(found.skeleton),
         indeterminate=sorted(indeterminate),
-        confounded_found=sorted(found_conf),
+        variables=list(found.variables),
         strength=dict(found.strength),
         precision_including_indeterminate=precision_including_indeterminate,
+        precision_skeleton=precision_skeleton,
         recall_directed=recall_directed,
         confounded_tp=conf_tp,
         confounded_fp=conf_fp,
@@ -192,5 +235,7 @@ def score(found: GraphResult, truth) -> GraphResult:
 
 def windowed(rows: list[dict[str, float]], size: int = 800,
              stride: int = 400) -> list[GraphResult]:
+    if size > len(rows):
+        raise ValueError(f"window size {size} exceeds {len(rows)} rows")
     return [run(rows[start:start + size])
             for start in range(0, len(rows) - size + 1, stride)]

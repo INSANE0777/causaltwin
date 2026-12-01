@@ -8,14 +8,13 @@ It exists because discovery drops the autocorrelation diagonal, and without it
 a channel with no recovered parents would jump straight to its training mean.
 
 `failure_risk` is not modelled: it is `sigmoid(risk_index)`, computed from the
-predicted index. `resid` holds residual standard deviations; `fitted` keeps the
-training residual variances they came from.
+predicted index. `resid` holds residual standard deviations.
 
 Outside the fitted range the linear coefficients are not trusted: `ensemble`
-evaluates the action at the nearest fitted value and inflates every sampled
-residual by the distance measured in training-range widths. The point
-`rollout` still extrapolates linearly, so callers that need an honest
-uncertainty statement must use `ensemble`.
+evaluates the action at the nearest fitted value and scales the per-step
+residual so the horizon residual is inflated by the distance measured in
+training-range widths. The point `rollout` still extrapolates linearly, so
+callers that need an honest uncertainty statement must use `ensemble`.
 
 shortcut: the AR term carries state, not a trend. Fitted on the stationary
 discovery trace, filter_clog decays at its true 0.85 and the demo's fault ramp
@@ -42,7 +41,6 @@ class StructuralModel:
     parents: dict[str, list[tuple[str, int]]] = field(default_factory=dict)
     coef: dict[str, dict[str, float]] = field(default_factory=dict)
     resid: dict[str, float] = field(default_factory=dict)
-    fitted: dict[str, float] = field(default_factory=dict)
     range: dict[str, tuple[float, float]] = field(default_factory=dict)
     ar: dict[str, float] = field(default_factory=dict)
 
@@ -72,6 +70,8 @@ def fit(rows: list[dict[str, float]], graph) -> StructuralModel:
     for src, dst, lag in graph.edges:
         if src not in vars_in_rows:
             raise ValueError(f"edge references variable not in rows: {src!r}")
+        if src == dst:
+            continue            # the self-lag is the `ar` term, not a second regressor
         parents[dst].append((src, int(lag)))
     # Deterministic order, and one column per (parent, lag).
     for var in parents:
@@ -79,12 +79,15 @@ def fit(rows: list[dict[str, float]], graph) -> StructuralModel:
 
     coef: dict[str, dict[str, float]] = {}
     resid: dict[str, float] = {}
-    fitted: dict[str, float] = {}
     ar: dict[str, float] = {}
     for var, ps in parents.items():
         start = max([1] + [lag for _, lag in ps])   # the AR term needs t-1
-        if start >= len(rows):
-            raise ValueError(f"not enough rows to fit {var!r} at lag {start}")
+        # More observations than regressors plus two: a saturated fit would
+        # leave residual 0 and report maximum confidence from minimum data.
+        if len(rows) - start <= len(ps) + 2:
+            raise ValueError(
+                f"{var}: need more than {len(ps) + 2} rows after lag {start}, "
+                f"got {len(rows) - start}")
         y = np.asarray([rows[t][var] for t in range(start, len(rows))], dtype=float)
         columns = [[rows[t - 1][var] for t in range(start, len(rows))]]
         columns += [
@@ -92,20 +95,20 @@ def fit(rows: list[dict[str, float]], graph) -> StructuralModel:
             for p, lag in ps
         ]
         design = np.column_stack([np.ones(len(y))] + columns)
+        if np.linalg.matrix_rank(design) < design.shape[1]:
+            raise ValueError(f"{var}: collinear parents {ps}")
         beta, *_ = np.linalg.lstsq(design, y, rcond=None)
         residual = y - design @ beta
+        # self-lag state term, not a graph edge (discovery drops the diagonal)
         ar[var] = float(beta[1])
         c = {"const": float(beta[0])}
         c.update({f"{p}@{lag}": float(b) for (p, lag), b in zip(ps, beta[2:])})
-        variance = float(np.mean(residual * residual))
         coef[var] = c
-        fitted[var] = variance
-        resid[var] = math.sqrt(variance)
+        resid[var] = float(np.sqrt(np.mean(residual * residual)))
 
     bounds = {v: (min(r[v] for r in rows), max(r[v] for r in rows)) for v in modeled}
     return StructuralModel(
-        parents=parents, coef=coef, resid=resid, fitted=fitted, range=bounds,
-        ar=ar)
+        parents=parents, coef=coef, resid=resid, range=bounds, ar=ar)
 
 
 def _order(m: StructuralModel) -> list[str]:
@@ -129,9 +132,20 @@ def _order(m: StructuralModel) -> list[str]:
 
 
 def _run(m: StructuralModel, last: dict[str, float], action: dict[str, float],
-         steps: int, noise) -> list[dict[str, float]]:
+         steps: int, noise, history: list[dict[str, float]] | None = None
+         ) -> list[dict[str, float]]:
+    # A pin on the derived column would be overwritten by `sigmoid(risk_index)`,
+    # and a pin on an unmodelled column has no equation to replace: both would
+    # silently return something other than the requested do().
+    if DERIVED in action:
+        raise ValueError(f"do() cannot target the derived column {DERIVED!r}")
+    extra = [var for var in action if var not in m.parents]
+    if extra:
+        raise ValueError(f"do() targets variables with no equation: {extra}")
     maxlag = max((lag for ps in m.parents.values() for _, lag in ps), default=0)
-    history = [dict(last) for _ in range(max(1, maxlag))]
+    hist = [dict(r) for r in history] if history is not None else [dict(last)]
+    if history is not None and len(hist) < maxlag:
+        raise ValueError(f"history needs the last {maxlag} rows, got {len(hist)}")
     order = _order(m)
     out: list[dict[str, float]] = []
     for _ in range(steps):
@@ -141,28 +155,35 @@ def _run(m: StructuralModel, last: dict[str, float], action: dict[str, float],
                 cur[var] = float(action[var])      # do(): pinned, no equation
                 continue
             c = m.coef[var]
-            z = c["const"] + m.ar.get(var, 0.0) * history[-1][var]
+            z = c["const"] + m.ar.get(var, 0.0) * hist[-1][var]
             for parent, lag in m.parents[var]:
                 if lag <= 0:
-                    value = cur[parent] if parent in cur else history[-1][parent]
+                    value = cur[parent] if parent in cur else hist[-1][parent]
+                elif lag <= len(hist):
+                    value = hist[-lag][parent]
                 else:
-                    value = history[-lag][parent]
+                    continue    # step 1 without history: the row is unknown
                 z += c[f"{parent}@{lag}"] * value
             if noise is not None:
                 z += noise(var)
             cur[var] = z
-        for var, value in action.items():
-            cur.setdefault(var, float(value))
         cur[DERIVED] = _sigmoid(cur[TARGET])
-        history.append(cur)
+        hist.append(cur)
         out.append(cur)
     return out
 
 
 def rollout(m: StructuralModel, last: dict[str, float],
-            action: dict[str, float], steps: int) -> list[dict[str, float]]:
-    """Roll the fitted model forward with `action` pinned for every step."""
-    return _run(m, last, action, steps, noise=None)
+            action: dict[str, float], steps: int,
+            history: list[dict[str, float]] | None = None
+            ) -> list[dict[str, float]]:
+    """Roll the fitted model forward with `action` pinned for every step.
+
+    `history` must be the real last rows, oldest first, ending at `last`. When
+    it is omitted only `last` is assumed known, so a lag > 1 term is skipped on
+    step 1 instead of reading `last` at the wrong lag.
+    """
+    return _run(m, last, action, steps, noise=None, history=history)
 
 
 def _support(m: StructuralModel, action: dict[str, float]
@@ -192,19 +213,23 @@ def _support(m: StructuralModel, action: dict[str, float]
 
 
 def ensemble(m: StructuralModel, last: dict[str, float], action: dict[str, float],
-             steps: int, n: int = 25, seed: int = 0) -> tuple[float, tuple[float, float]]:
+             steps: int, n: int = 200, seed: int = 0
+             ) -> tuple[float, tuple[float, float]]:
     """Mean final failure risk and its 5-95% interval over `n` residual draws.
 
-    An out-of-range action is evaluated at the edge of the fitted range, with
-    all residuals scaled by the extrapolation distance, so the interval grows
-    instead of the model predicting confidently outside its data.
+    An out-of-range action is evaluated at the edge of the fitted range. The
+    per-step residual is divided by sqrt(steps), so the residual accumulated at
+    the horizon is `factor` times the in-range scale: the interval grows with
+    distance instead of compounding that factor at every step and saturating
+    to [0, 1].
     """
     factor, pinned = _support(m, action)
     rng = np.random.default_rng(seed)
+    scale = factor / math.sqrt(steps)
     finals = []
     for _ in range(n):
         rows = _run(m, last, pinned, steps,
-                    noise=lambda var: float(rng.normal(0.0, m.resid[var] * factor)))
+                    noise=lambda var: float(rng.normal(0.0, m.resid[var] * scale)))
         finals.append(rows[-1][DERIVED])
     arr = np.asarray(finals, dtype=float)
     return float(arr.mean()), (float(np.percentile(arr, 5)),
