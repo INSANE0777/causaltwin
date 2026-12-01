@@ -1,6 +1,6 @@
-![demo](docs/demo.gif)
+![CausalTwin](docs/hero.png)
 
-*One Apply press: the ₹9.75 valve change realises 10.8% risk; the correlation-only pump change realises 52.3%.*
+*26.2% risk now → 11.3% after a ₹9.75 valve change, against a 30% ceiling. `Apply` runs both the causal recommendation and the correlation-only baseline on the plant: realised 10.8% versus 52.3%.*
 
 A causal digital twin that finds the cheapest change which stops a machine failing — and proves it by applying it.
 
