@@ -1,12 +1,12 @@
 ![CausalTwin](docs/hero.png)
 
-*26.2% risk now → 10.1% after a ₹10.0 valve change, against a 30% ceiling. `Apply` runs both the causal recommendation and the correlation-only baseline on the plant: the cheap move realises 10.2%; the ₹45 valve-100 brute force realises 0.006% — the model now predicts that too, so both certify.*
+*26.2% risk now → 10.1% after a ₹10.0 valve change, against a 30% ceiling. The twin certifies the ₹10 move at `p_upper` 2.0% (2/311, m=6); `Apply` then runs it and the correlation-only baseline on the plant: the cheap move realises 10.2%; the ₹45 valve-100 brute force realises 0.006%, but its model forecast is not a certificate.*
 
 A causal digital twin that finds the cheapest change which stops a machine failing — and proves it by applying it.
 
-> **The claim is minimality, not safety.** On all 20 fit seeds it recommends a ₹10 valve move and abstains on none; the ceiling is met and 98 of 100 plant noise realisations stay under it. The correlation-only baseline also certifies — it opens the valve to 100, costs ₹45, and drives risk to 0.006%. That buys ten extra risk points for 4.5× the price. **Minimal intervention means stopping at the ceiling, not at zero.**
+> **The claim is minimality, not safety.** On all 20 fit seeds it recommends a ₹10 valve move and abstains on none. The certificate is the twin's, not the model's: 311 rollouts per screened action, Clopper–Pearson, Holm over the six candidates, `p_upper = 2.0%` at the demo. Across 20 independent states, 0 of 20 certificates were false and the bound covered the fresh-validation estimate on 19 of 20. The correlation-only baseline opens the valve to 100, costs ₹45, and its model forecast is lower — but it is outside the certified set. **Minimal intervention means stopping at the ceiling, not at zero.**
 
-*One instance: predicted 10.1% (p95 16.6%), realised 10.2%. The correlation-only model's ₹45 action is also certifiable — on all 20 seeds. The old certified-vs-uncertified contrast was an artefact of fitting on a narrow dither band; with a fit that spans the envelope it holds on 0 of 20.*
+*One instance: model forecast 10.1% (p95 16.6%), `p_upper` 2.0% (2/311, m=6), realised 10.2%. The correlation-only model's ₹45 action has a lower forecast and realises 0.006%, but it is not in the six-action certified family; the old certified-vs-uncertified contrast was an artefact of fitting on a narrow dither band.*
 
 ```bash
 uv run uvicorn app.api:app --port 8010
@@ -16,7 +16,7 @@ uv run uvicorn app.api:app --port 8010
 
 ## What it does
 
-CausalTwin recovers the causal graph of a cooling loop from 3,000 steps of sensor data, using PCMCI+ with LPCMCI as the latent-confounder check. It fits a structural model on the recovered parents and searches 19 valve levels and 13 pump levels, one actuator at a time, for the lowest-cost change whose 95th-percentile predicted risk clears the operator's 30% ceiling. On the demo run it recommends a 10-unit valve change for ₹10, then applies that change and the correlation-only alternative to two clones of the plant for 120 steps and reports both realised risks.
+CausalTwin recovers the causal graph of a cooling loop from 3,000 steps of sensor data, using PCMCI+ with LPCMCI as the latent-confounder check. It fits a structural model on the recovered parents; the model screens the six cheapest actions whose forecast p95 is within 0.05 of the operator's 30% ceiling, then the twin rolls each screened action 311 times from the cached state and certifies the cheapest one whose Clopper–Pearson upper bound on `P(risk > τ)` clears 5%. On the demo run it recommends a 10-unit valve change for ₹10, then applies that change and the correlation-only alternative to two clones of the plant for 120 steps and reports both realised risks.
 
 ## How it works
 
@@ -24,15 +24,17 @@ CausalTwin recovers the causal graph of a cooling loop from 3,000 steps of senso
 flowchart LR
   P["Plant<br/>18 declared edges · 1 latent"] -->|"3,000-step trace"| D["Discovery<br/>PCMCI+ · scored vs truth"]
   D -->|"recovered graph"| M["Learned model<br/>fit on recovered parents"]
-  M -->|"model + last row"| S["Intervention search<br/>one actuator at a time · k = 1"]
-  S -->|"action"| A["Apply<br/>2 clones · 120 steps"]
+  M -->|"model + last row"| S["Model screen<br/>k = 1 · p95 within τ + 0.05"]
+  S -->|"≤ 6 candidates"| C["Twin certificate<br/>311 rollouts · CP + Holm"]
+  C -->|"action"| A["Apply<br/>2 clones · 120 steps"]
   A -.->|"realised risk"| P
   linkStyle 2 stroke:#d62828,stroke-width:3px
   classDef novel fill:#fff,stroke:#d62828,stroke-width:2px
   class S novel
+  class C novel
 ```
 
-The search reads the fitted model and the last observed row, never the simulator. `/apply` is the only endpoint that steps the oracle: it deep-copies the cached plant, runs the clone 120 times, and returns predicted and realised risk together.
+The model screen reads the fitted model and the last observed row; the certificate reads the twin. Certification runs at startup against deep copies of the cached plant and is cached with the model, so requests do not repeat it. `/apply` is the request-time oracle read: it deep-copies the cached plant, runs the certified action and the baseline 120 steps each, and returns forecast and realised risk together.
 
 ## The proof
 
@@ -43,7 +45,8 @@ The search reads the fitted model and the last observed row, never the simulator
 | **Realised vs predicted.** 10.1% predicted (p95 16.6%), 10.2% realised on the seed-7 clone after 120 steps (14.9% over 100 noise seeds), for ₹10.0. | `POST /apply` steps a deep copy of the cached plant for 120 steps with the valve pinned and returns `predicted_risk`, `predicted_risk_p95` and `realised_risk` in one response. `tests/test_api.py` covers the endpoint. |
 | **Baseline comparison.** Correlation-only opens the valve to 100 for ₹45.0 — 4.5× the cost — forecasting 0.005% final risk (p95 0.013%). Only the recommended action is twin-certified; the baseline's p95 is a forecast, not a certificate. On the plant it realises 0.006%. **Across 20 fit seeds:** both reach low risk, and the causal action remains the cheapest move that clears the same measured standard. | The same `/apply` response runs the baseline on a second clone and returns `baseline_realised_risk` and `cost_ratio`. The baseline is the argmin over the same candidate set of an unrestricted regression of risk on all observed variables (`core/optimize.py::_correlation_action`). |
 | **Certificate.** Not the model's word: the **twin** runs 311 rollouts per screened action and reports a Clopper–Pearson upper bound with Holm across the 6 candidates. At the demo action `p_upper = 2.0%` against α = 5%. Across 20 independent states, **0 of 20 certificates were false** and the bound covered the fresh-validation estimate on 19 of 20 — the nominal 95%. | `core/optimize.py::certify`, `scripts/audit_certificate.py`, `docs/certification.md`. `n = 311` is pre-registered for 90% power at a true 2% exceedance; the zero-failure rule of three (`n = 59`) has only 30% power, which is why it is not used. |
-| **The certificate has teeth.** Re-run the audit with the old `p95 ≤ τ` rule as the certificate and it **fails at τ = 0.25, 0.20 and 0.18**, certifying an action whose true exceedance is 5.2–25.5%. It passes at τ = 0.30 only because the fitted model happens to be conservative there, and at τ = 0.15 because its forecast is wide enough that it skips valve 65 entirely. **Three of five ceilings catch it.** | The τ-sweep in `docs/certification.md`; same states, same validation sample, both rules. |
+| **The certificate has teeth.** Re-run the audit with the old `p95 ≤ τ` rule as the certificate and it **fails at τ = 0.25, 0.20 and 0.18**, certifying an action whose true exceedance is 5.2–25.5%. It passes at τ = 0.30 only because the fitted model happens to be conservative there, and at τ = 0.15 because its forecast is wide enough that it skips valve 65 entirely. **Three of five ceilings catch it.** | The τ-sweep in `docs/certification.md` and `docs/certification-sweep.svg`; same states, same validation sample, both rules. |
+| **It starts in 1.9 s.** Startup computes the graph, model, countdown and certificate once and stores them behind a **SHA-256 fingerprint** over every source file and build parameter that determines them — including the cache module itself. A cold build is ~47 s; a hit is **1.88 s**; any mismatch rebuilds. The key is verified before unpickling, and the write is atomic. | `app/precompute.py`, `python -m app.precompute`, `tests/test_precompute.py`. Seven cache tests, including a content-not-mtime test, a corrupt-file miss and an exact-equality replay of every endpoint from a loaded cache. |
 | **Twin fidelity is bounded, and one-sided.** The 5% certificate survives while the twin does **not understate** the plant's risk by more than ~5% — its supply and pressure weights within ~95% of the plant's, its risk-intercept magnitude within ~105%. Pessimism is free: at 30% overstatement the true exceedance is 0.000. Optimism is not: +10% on the weights gives 5.10% and −10% on the intercept gives 10.35%. A **refitted** twin refuses valve 65 *before* the frozen certificate becomes false, so refitting errs on the safe side. | `scripts/twin_fidelity.py`, `docs/twin-fidelity.md`. Twenty cells, one axis at a time, 2,000 fresh validation rollouts per cell on a disjoint seed block, and the plant's trace hash asserted unchanged after every cell. |
 | **The certificate has a price, and it is not monotone.** The bound moves with the draw sequence: valve 65 has failures on draws 60, 306, 355 and 376, so the bound is 4.95% at n=59, **5.79% at n=80**, and 2.01% at the pre-registered n=311; at n=400 it *rises* to 2.27%. The smallest `n` that certifies (59) is a rule-of-three lottery with **30% power**; 311 buys 90%. | `scripts/certification_budget.py`, `docs/certification-budget.md`. |
 
@@ -66,14 +69,14 @@ Protocol, SHD conventions, and the exact replication: `docs/tier2-causrca.md`.
 - **The plant was rebuilt to be discoverable:** every edge is lagged, the risk index is linear, and the latent is white. `precision 1.00` is partly a property of that design, not of the method alone. The relaxation ladder measures how much: the method holds at φ = 0.98 (median precision 0.842, zero reverse edges over 20 seeds — which **falsifies our earlier justification** for capping φ at 0.85), at T = 500, and down to a true edge's |partial correlation| of 0.10, but only 10 of 20 seeds pass at that last level. What *is* required: a white latent. At φ = 0.98 the latent drops median precision to 0.762 and passes 7 of 20.
 - **It does not transfer to real machinery.** On causRCA the same pipeline recovers 6 of 44 expert edges with the right direction (pooled directed F1 0.226, skeleton 0.406) against 16 of 16 on the synthetic plant. Most of causRCA's expert edges are instantaneous control logic — an alarm and a pump trip in the same scan — which a lag-based linear test cannot orient. Our harness is not the problem: replicating causRCA's published PCMCI row matches its F1 to four decimals.
 - **The confounder changes the graph, not the recommendation.** `vibration ↔ risk_index` is contemporaneous (lag 0), and the structural model consumes only lagged recovered edges, so PCMCI+ and LPCMCI produce an identical model and an identical action. Exposing the latent is a discovery result that a judge can verify; it does not alter the decision. Claiming otherwise would be false.
-- **The baseline certifies and is safer; it just never proposes the cheap action.** Under the same measured certificate, a lag-aware unrestricted VAR certifies 10/10 seeds at ₹15–20 and realises **lower** risk than ours (0.0% vs 1.3–2.0%). Its cost disadvantage is *proposal-stage conservatism*: it cannot do the counterfactual, so its forecast for valve 65 is 47% (median), far above the ceiling, and it moves to a stronger action. **The certificate applies to the action, not the model** — if the lag-aware VAR had proposed valve 65, the same 2.0% bound would have certified it. What causality buys here is a better counterfactual forecast, which lets a cheaper action be proposed; it does not buy a better certificate. `docs/certification-budget.md`
+- **A lag-aware baseline is safer; it just never proposes the cheap action.** In the separate `docs/certification-budget.md` study, a lag-aware unrestricted VAR's proposed actions certify 10/10 seeds under the same twin certificate at ₹15–20 and realise **lower** risk than ours (0.0% vs 1.3–2.0%). Its cost disadvantage is *proposal-stage conservatism*: it cannot do the counterfactual, so its forecast for valve 65 is 47% (median), far above the ceiling, and it moves to a stronger action. **The certificate applies to the action, not the model** — if the lag-aware VAR had proposed valve 65, the same 2.0% bound would have certified it. What causality buys here is a better counterfactual forecast, which lets a cheaper action be proposed; it does not buy a better certificate. `docs/certification-budget.md`
 - **The old certificate passed the audit at τ = 0.30 and failed at 0.25, 0.20 and 0.18.** Model-p95 acceptance certified an action whose true exceedance was 5.2–25.5% at those ceilings. The demo's ceiling is the one point where it happened to be conservative — which is exactly why "it passed at the demo" is not evidence. The twin certificate is honest at every τ tested.
 - **Twenty replications cannot prove a 5% rate.** The Clopper–Pearson upper bound on 0 of 20 is 13.9%. What the audit does establish is that the bound covers the validation estimate on 19 of 20 states, and that the negative control fails where it should — an audit with no power would pass both rules everywhere.
 - **AC-7 passes, and it is a fix rather than a threshold change.** Δrisk relative error is 0.028–0.046 across five fit seeds at 120 steps (was 0.152–0.509). The old failure had two causes, both defects in our code: the ensemble divided its innovation by √H, leaving the residual term 7× too narrow, and every equation carried a self-lag, so `filter_clog` held its observed level while the fault kept ramping. The 300-state PIT is calibrated — 90% coverage 0.883 (target 0.86–0.94), KS p 0.197, median 90% width 0.93× the plant's own band — and the population bias is −0.0001. The demo state is still 4.8 points optimistic because its clog sits 0.036 below the ramp and the model re-anchors the trend at the observed state; that is a state-specific deviation, not a population bias.
 - **The demo state is not the distribution.** The seed-7 state is a low-clog state: its ensemble is 0.63× the plant's band, inside a population where the median is 0.93×. Every headline number should be read as "at this state", which is why the 300-state PIT exists.
 - **Interior accuracy improved but is still weakest in the mid-range.** Error at valve 55 is 0.106 absolute (was 0.166) and at 65 0.048 (was 0.064). The bilinear flow equation and the clog trend removed most of the mid-range penalty that one average linear coefficient produced.
 - **The support now covers the search envelope.** The model is fitted on valve 10–100 and pump 1800–2400; the recommendation (65) and the correlation baseline (100) are both inside support, extrapolation factor 1.0. At valve 100 the model says 0.005% against the plant's 0.006-0.009%. There is no in-envelope action left to clip, so the old 11.7%-versus-0.006% contradiction is gone.
-- **A lag-aware baseline is a much stronger opponent.** An unrestricted VAR with lags 0–2 certifies **every** seed and, on the sweep fit, beats this model on realised risk on 20 of 20 (median difference −0.065). Its action is typically valve 70 at ₹15. AC-8's claim belongs to the *correlation-only* baseline specifically, and even there only to the old narrow fit.
+- **A lag-aware baseline is a much stronger opponent.** An unrestricted VAR with lags 0–2 proposes actions that certify on **every** seed and, on the sweep fit, beats this model on realised risk on 20 of 20 (median difference −0.065). Its action is typically valve 70 at ₹15. AC-8's claim belongs to the *correlation-only* baseline specifically, and even there only to the old narrow fit.
 - **Abstention fires at the boundary, not where it used to.** With the corrected model the severe late-fault state is saveable — valve 85 clears τ = 0.05 (plant 200-seed p95 0.041) — so the old abstention demo no longer abstains. Abstention is still exercised at τ = 0.001, where even valve 100 is unsafe (plant p95 0.0016).
 - **The countdown is a model forecast, not an oracle read:** median 4:23 against a true 3:15, and 11 of 50 runs never cross within 10 minutes. The UI labels it "not an oracle read".
 - **LPCMCI is marked experimental** in tigramite's own documentation. It is used only as the latent-confounder contrast; PCMCI+ is primary.
@@ -94,11 +97,13 @@ uv run python -m sim.calibrate                  # 0.2 s
 # 2. Serve. State seed 7, discovery seed 7 (3,000 steps), fit seed 27 on the
 #    identification sweep, countdown seed 0.
 uv run uvicorn app.api:app --port 8010
-# /state and /graph answer in ~3 s; /recommend when the warm thread ends, ~46 s measured
+# /state and /graph answer in ~3 s; /recommend when the warm thread ends, ~60 s measured
+# (screen + 6 x 311 twin rollouts; /apply stays at ~11 ms)
 
 # 3. The recommendation
 curl -s -X POST http://127.0.0.1:8010/recommend
-# status RECOMMEND · valve_pos 65.0 · predicted_risk 0.084755 · p95 0.178986 · cost 10.0
+# status RECOMMEND · valve_pos 65.0 · predicted_risk 0.100866 · p95 0.165668
+# p_upper 0.020104 · n 311 · m 6 · k_a 2 · cost 10.0
 
 # 4. The closed loop: recommendation and correlation baseline, 120 steps each
 curl -s -X POST http://127.0.0.1:8010/apply -H "Content-Type: application/json" -d '{}'
@@ -107,8 +112,8 @@ curl -s -X POST http://127.0.0.1:8010/apply -H "Content-Type: application/json" 
 # 5. Discovery score (PCMCI+ 0.9 s, LPCMCI 4.2 s at T=4000, 12 variables, tau_max=2)
 uv run pytest tests/test_discover.py -q         # 9 passed, ~21 s
 
-# 6. All 81 tests
-uv run pytest -q                                # 81 passed, ~1 min 39 s
+# 6. All 121 tests
+uv run pytest -q                                # 121 passed, ~6 min
 ```
 
 ## Stack
