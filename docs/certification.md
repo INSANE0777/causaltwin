@@ -171,6 +171,15 @@ valve 65's true exceedance there is 5.2-25.5%, which is why the cheaper action
 is not certifiable. At `tau = 0.30` valve 65's realised exceedance is 1-2.25%,
 so the cheap action is certified.
 
+![Certificate audit: p_upper against fresh-validation p_a, and the model-p95
+negative control](certification-sweep.svg)
+
+The left panel plots every certified action: x is the reported `p_upper`, y is
+the 2,000-rollout validation estimate of `p_a`; points below the dashed diagonal
+are covered bounds. The right panel is the negative control, counted on the same
+states and the same validation sample. Regenerate the SVG with
+`scripts/plot_certificate.py`.
+
 ### Negative control: the model-p95 rule
 
 | tau | p95 rule false (chosen) | p95 rule false (any) | CP upper on false rate | max p_a of a p95-certified action | verdict |
