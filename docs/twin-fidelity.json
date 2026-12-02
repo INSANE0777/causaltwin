@@ -1,0 +1,540 @@
+{
+  "deltas": [
+    -30,
+    -20,
+    -10,
+    -5,
+    0,
+    5,
+    10,
+    20,
+    30
+  ],
+  "tau": 0.3,
+  "alpha": 0.05,
+  "certificate_p_upper": 0.020104350417568632,
+  "results": [
+    {
+      "axis": "weights",
+      "delta": -30,
+      "n_validation": 2000,
+      "k_validation": 0,
+      "p_a": 0.0,
+      "certificate_p_upper": 0.020104350417568632,
+      "valid": true,
+      "refit_status": "RECOMMEND",
+      "refit_choice": [
+        [
+          "pump_rpm",
+          2100.0
+        ],
+        [
+          "valve_pos",
+          60.0
+        ]
+      ],
+      "refit_choice_text": "valve 60",
+      "refit_p_upper": 0.03772147893445721,
+      "refit_m": 6,
+      "refit_k_a": 6,
+      "refit_choice_p_a": 0.0325,
+      "refit_choice_valid": true,
+      "v65_screened": true,
+      "v65_p_upper": 0.015275984249102592,
+      "v65_certified": true
+    },
+    {
+      "axis": "weights",
+      "delta": -20,
+      "n_validation": 2000,
+      "k_validation": 0,
+      "p_a": 0.0,
+      "certificate_p_upper": 0.020104350417568632,
+      "valid": true,
+      "refit_status": "RECOMMEND",
+      "refit_choice": [
+        [
+          "pump_rpm",
+          2100.0
+        ],
+        [
+          "valve_pos",
+          65.0
+        ]
+      ],
+      "refit_choice_text": "valve 65",
+      "refit_p_upper": 0.015275984249102592,
+      "refit_m": 6,
+      "refit_k_a": 0,
+      "refit_choice_p_a": 0.0005,
+      "refit_choice_valid": true,
+      "v65_screened": true,
+      "v65_p_upper": 0.015275984249102592,
+      "v65_certified": true
+    },
+    {
+      "axis": "weights",
+      "delta": -10,
+      "n_validation": 2000,
+      "k_validation": 6,
+      "p_a": 0.003,
+      "certificate_p_upper": 0.020104350417568632,
+      "valid": true,
+      "refit_status": "RECOMMEND",
+      "refit_choice": [
+        [
+          "pump_rpm",
+          2100.0
+        ],
+        [
+          "valve_pos",
+          65.0
+        ]
+      ],
+      "refit_choice_text": "valve 65",
+      "refit_p_upper": 0.017784129675853848,
+      "refit_m": 6,
+      "refit_k_a": 1,
+      "refit_choice_p_a": 0.0045,
+      "refit_choice_valid": true,
+      "v65_screened": true,
+      "v65_p_upper": 0.017784129675853848,
+      "v65_certified": true
+    },
+    {
+      "axis": "weights",
+      "delta": -5,
+      "n_validation": 2000,
+      "k_validation": 14,
+      "p_a": 0.007,
+      "certificate_p_upper": 0.020104350417568632,
+      "valid": true,
+      "refit_status": "RECOMMEND",
+      "refit_choice": [
+        [
+          "pump_rpm",
+          2100.0
+        ],
+        [
+          "valve_pos",
+          65.0
+        ]
+      ],
+      "refit_choice_text": "valve 65",
+      "refit_p_upper": 0.017784129675853848,
+      "refit_m": 6,
+      "refit_k_a": 1,
+      "refit_choice_p_a": 0.0095,
+      "refit_choice_valid": true,
+      "v65_screened": true,
+      "v65_p_upper": 0.017784129675853848,
+      "v65_certified": true
+    },
+    {
+      "axis": "weights",
+      "delta": 0,
+      "n_validation": 2000,
+      "k_validation": 29,
+      "p_a": 0.0145,
+      "certificate_p_upper": 0.020104350417568632,
+      "valid": true,
+      "refit_status": "RECOMMEND",
+      "refit_choice": [
+        [
+          "pump_rpm",
+          2100.0
+        ],
+        [
+          "valve_pos",
+          65.0
+        ]
+      ],
+      "refit_choice_text": "valve 65",
+      "refit_p_upper": 0.020104350417568632,
+      "refit_m": 6,
+      "refit_k_a": 2,
+      "refit_choice_p_a": 0.0175,
+      "refit_choice_valid": true,
+      "v65_screened": true,
+      "v65_p_upper": 0.020104350417568632,
+      "v65_certified": true
+    },
+    {
+      "axis": "weights",
+      "delta": 5,
+      "n_validation": 2000,
+      "k_validation": 56,
+      "p_a": 0.028,
+      "certificate_p_upper": 0.020104350417568632,
+      "valid": true,
+      "refit_status": "RECOMMEND",
+      "refit_choice": [
+        [
+          "pump_rpm",
+          2100.0
+        ],
+        [
+          "valve_pos",
+          70.0
+        ]
+      ],
+      "refit_choice_text": "valve 70",
+      "refit_p_upper": 0.015275984249102592,
+      "refit_m": 6,
+      "refit_k_a": 0,
+      "refit_choice_p_a": 0.0,
+      "refit_choice_valid": true,
+      "v65_screened": true,
+      "v65_p_upper": 0.05393048968443011,
+      "v65_certified": false
+    },
+    {
+      "axis": "weights",
+      "delta": 10,
+      "n_validation": 2000,
+      "k_validation": 102,
+      "p_a": 0.051,
+      "certificate_p_upper": 0.020104350417568632,
+      "valid": false,
+      "refit_status": "RECOMMEND",
+      "refit_choice": [
+        [
+          "pump_rpm",
+          2100.0
+        ],
+        [
+          "valve_pos",
+          70.0
+        ]
+      ],
+      "refit_choice_text": "valve 70",
+      "refit_p_upper": 0.015275984249102592,
+      "refit_m": 6,
+      "refit_k_a": 0,
+      "refit_choice_p_a": 0.0,
+      "refit_choice_valid": true,
+      "v65_screened": true,
+      "v65_p_upper": 0.08462119370353588,
+      "v65_certified": false
+    },
+    {
+      "axis": "weights",
+      "delta": 20,
+      "n_validation": 2000,
+      "k_validation": 221,
+      "p_a": 0.1105,
+      "certificate_p_upper": 0.020104350417568632,
+      "valid": false,
+      "refit_status": "RECOMMEND",
+      "refit_choice": [
+        [
+          "pump_rpm",
+          2100.0
+        ],
+        [
+          "valve_pos",
+          70.0
+        ]
+      ],
+      "refit_choice_text": "valve 70",
+      "refit_p_upper": 0.015275984249102592,
+      "refit_m": 6,
+      "refit_k_a": 0,
+      "refit_choice_p_a": 0.0,
+      "refit_choice_valid": true,
+      "v65_screened": true,
+      "v65_p_upper": 0.13215273429620772,
+      "v65_certified": false
+    },
+    {
+      "axis": "weights",
+      "delta": 30,
+      "n_validation": 2000,
+      "k_validation": 405,
+      "p_a": 0.2025,
+      "certificate_p_upper": 0.020104350417568632,
+      "valid": false,
+      "refit_status": "RECOMMEND",
+      "refit_choice": [
+        [
+          "pump_rpm",
+          2100.0
+        ],
+        [
+          "valve_pos",
+          70.0
+        ]
+      ],
+      "refit_choice_text": "valve 70",
+      "refit_p_upper": 0.015275984249102592,
+      "refit_m": 6,
+      "refit_k_a": 0,
+      "refit_choice_p_a": 0.0005,
+      "refit_choice_valid": true,
+      "v65_screened": true,
+      "v65_p_upper": 0.23004659389193483,
+      "v65_certified": false
+    },
+    {
+      "axis": "b0",
+      "delta": -30,
+      "n_validation": 2000,
+      "k_validation": 1367,
+      "p_a": 0.6835,
+      "certificate_p_upper": 0.020104350417568632,
+      "valid": false,
+      "refit_status": "RECOMMEND",
+      "refit_choice": [
+        [
+          "pump_rpm",
+          2100.0
+        ],
+        [
+          "valve_pos",
+          70.0
+        ]
+      ],
+      "refit_choice_text": "valve 70",
+      "refit_p_upper": 0.0335050597179188,
+      "refit_m": 6,
+      "refit_k_a": 5,
+      "refit_choice_p_a": 0.0285,
+      "refit_choice_valid": true,
+      "v65_screened": false,
+      "v65_p_upper": null,
+      "v65_certified": false
+    },
+    {
+      "axis": "b0",
+      "delta": -20,
+      "n_validation": 2000,
+      "k_validation": 681,
+      "p_a": 0.3405,
+      "certificate_p_upper": 0.020104350417568632,
+      "valid": false,
+      "refit_status": "RECOMMEND",
+      "refit_choice": [
+        [
+          "pump_rpm",
+          2100.0
+        ],
+        [
+          "valve_pos",
+          70.0
+        ]
+      ],
+      "refit_choice_text": "valve 70",
+      "refit_p_upper": 0.015275984249102592,
+      "refit_m": 6,
+      "refit_k_a": 0,
+      "refit_choice_p_a": 0.0015,
+      "refit_choice_valid": true,
+      "v65_screened": true,
+      "v65_p_upper": 0.38106919199616995,
+      "v65_certified": false
+    },
+    {
+      "axis": "b0",
+      "delta": -10,
+      "n_validation": 2000,
+      "k_validation": 207,
+      "p_a": 0.1035,
+      "certificate_p_upper": 0.020104350417568632,
+      "valid": false,
+      "refit_status": "RECOMMEND",
+      "refit_choice": [
+        [
+          "pump_rpm",
+          2100.0
+        ],
+        [
+          "valve_pos",
+          70.0
+        ]
+      ],
+      "refit_choice_text": "valve 70",
+      "refit_p_upper": 0.015275984249102592,
+      "refit_m": 6,
+      "refit_k_a": 0,
+      "refit_choice_p_a": 0.0,
+      "refit_choice_valid": true,
+      "v65_screened": true,
+      "v65_p_upper": 0.12496256857013527,
+      "v65_certified": false
+    },
+    {
+      "axis": "b0",
+      "delta": -5,
+      "n_validation": 2000,
+      "k_validation": 86,
+      "p_a": 0.043,
+      "certificate_p_upper": 0.020104350417568632,
+      "valid": true,
+      "refit_status": "RECOMMEND",
+      "refit_choice": [
+        [
+          "pump_rpm",
+          2100.0
+        ],
+        [
+          "valve_pos",
+          70.0
+        ]
+      ],
+      "refit_choice_text": "valve 70",
+      "refit_p_upper": 0.015275984249102592,
+      "refit_m": 6,
+      "refit_k_a": 0,
+      "refit_choice_p_a": 0.0,
+      "refit_choice_valid": true,
+      "v65_screened": true,
+      "v65_p_upper": 0.06948049694476433,
+      "v65_certified": false
+    },
+    {
+      "axis": "b0",
+      "delta": 0,
+      "n_validation": 2000,
+      "k_validation": 29,
+      "p_a": 0.0145,
+      "certificate_p_upper": 0.020104350417568632,
+      "valid": true,
+      "refit_status": "RECOMMEND",
+      "refit_choice": [
+        [
+          "pump_rpm",
+          2100.0
+        ],
+        [
+          "valve_pos",
+          65.0
+        ]
+      ],
+      "refit_choice_text": "valve 65",
+      "refit_p_upper": 0.020104350417568632,
+      "refit_m": 6,
+      "refit_k_a": 2,
+      "refit_choice_p_a": 0.0175,
+      "refit_choice_valid": true,
+      "v65_screened": true,
+      "v65_p_upper": 0.020104350417568632,
+      "v65_certified": true
+    },
+    {
+      "axis": "b0",
+      "delta": 5,
+      "n_validation": 2000,
+      "k_validation": 9,
+      "p_a": 0.0045,
+      "certificate_p_upper": 0.020104350417568632,
+      "valid": true,
+      "refit_status": "RECOMMEND",
+      "refit_choice": [
+        [
+          "pump_rpm",
+          2100.0
+        ],
+        [
+          "valve_pos",
+          65.0
+        ]
+      ],
+      "refit_choice_text": "valve 65",
+      "refit_p_upper": 0.017784129675853848,
+      "refit_m": 6,
+      "refit_k_a": 1,
+      "refit_choice_p_a": 0.0075,
+      "refit_choice_valid": true,
+      "v65_screened": true,
+      "v65_p_upper": 0.017784129675853848,
+      "v65_certified": true
+    },
+    {
+      "axis": "b0",
+      "delta": 10,
+      "n_validation": 2000,
+      "k_validation": 1,
+      "p_a": 0.0005,
+      "certificate_p_upper": 0.020104350417568632,
+      "valid": true,
+      "refit_status": "RECOMMEND",
+      "refit_choice": [
+        [
+          "pump_rpm",
+          2100.0
+        ],
+        [
+          "valve_pos",
+          65.0
+        ]
+      ],
+      "refit_choice_text": "valve 65",
+      "refit_p_upper": 0.015275984249102592,
+      "refit_m": 6,
+      "refit_k_a": 0,
+      "refit_choice_p_a": 0.001,
+      "refit_choice_valid": true,
+      "v65_screened": true,
+      "v65_p_upper": 0.015275984249102592,
+      "v65_certified": true
+    },
+    {
+      "axis": "b0",
+      "delta": 20,
+      "n_validation": 2000,
+      "k_validation": 0,
+      "p_a": 0.0,
+      "certificate_p_upper": 0.020104350417568632,
+      "valid": true,
+      "refit_status": "RECOMMEND",
+      "refit_choice": [
+        [
+          "pump_rpm",
+          2100.0
+        ],
+        [
+          "valve_pos",
+          65.0
+        ]
+      ],
+      "refit_choice_text": "valve 65",
+      "refit_p_upper": 0.015275984249102592,
+      "refit_m": 6,
+      "refit_k_a": 0,
+      "refit_choice_p_a": 0.0,
+      "refit_choice_valid": true,
+      "v65_screened": true,
+      "v65_p_upper": 0.015275984249102592,
+      "v65_certified": true
+    },
+    {
+      "axis": "b0",
+      "delta": 30,
+      "n_validation": 2000,
+      "k_validation": 0,
+      "p_a": 0.0,
+      "certificate_p_upper": 0.020104350417568632,
+      "valid": true,
+      "refit_status": "RECOMMEND",
+      "refit_choice": [
+        [
+          "pump_rpm",
+          2100.0
+        ],
+        [
+          "valve_pos",
+          60.0
+        ]
+      ],
+      "refit_choice_text": "valve 60",
+      "refit_p_upper": 0.015162078184364342,
+      "refit_m": 6,
+      "refit_k_a": 1,
+      "refit_choice_p_a": 0.012,
+      "refit_choice_valid": true,
+      "v65_screened": true,
+      "v65_p_upper": 0.015275984249102592,
+      "v65_certified": true
+    }
+  ]
+}
