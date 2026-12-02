@@ -100,6 +100,21 @@ LOAD_AR = _shorter_memory((0.9, 1.0), 0.85)
 # in the innovation.
 MAINT_AR = _shorter_memory((0.98, 0.02), 0.0)
 CLOG_AR = _shorter_memory((0.95, 0.0087), 0.85)
+# Injected fault scales. `fault_rate` is the per-step severity for all three
+# faults; these constants turn it into the physical effect of each mechanism.
+# Wear adds rpm because a worn pump is driven faster to hold flow, which is
+# what makes `pump_rpm` the observable entry channel rather than a symptom.
+WEAR_FLOW_GAIN = 0.35       # fraction of flow lost at wear == 1
+WEAR_RPM_GAIN = 200.0       # rpm of controller compensation at wear == 1
+WEAR_VIB_GAIN = 3.0
+WEAR_POWER_GAIN = 8.0
+BIAS_GAIN = 2.0             # psi of sensor error per unit of bias drift
+BIAS_CAP = 1.2              # the transducer drifts, then sticks here
+FAULT_EVENTS = {
+    "clog": "filter_changed",
+    "wear": "pump_wear",
+    "bias": "pressure_sensor_bias",
+}
 VALVE_DITHER = _shorter_memory((0.9, 1.2), 0.85)
 PUMP_DITHER = _shorter_memory((0.9, 15.0), 0.85)
 # excitation stays inside a band a real operator would tolerate. The bound is a
@@ -243,6 +258,9 @@ class Plant:
         self.maint_noise = _ar_start(0.0, MAINT_AR, self.rng)
         self.clog_drift = 0.0
         self.clog_noise = _ar_start(0.0, CLOG_AR, self.rng)
+        # fault state lives only on the injected path; both stay zero otherwise
+        self.wear_drift = 0.0
+        self.bias_drift = 0.0
 
     def _lag(self, var: str, k: int) -> float:
         idx = len(self.hist) - k
@@ -301,62 +319,86 @@ class Plant:
         self.clog_noise = _ar_step(self.clog_noise, 0.0, CLOG_AR, self.rng)
         s["filter_clog"] = _clamp(NOMINAL["filter_clog"] + self.clog_drift + self.clog_noise, 0, 0.98)
 
+        # fault state advances once per step, so `fault_rate` stays the severity
+        # per step for every mechanism. Neither line draws from the RNG.
+        prev_wear = self.wear_drift
+        self.wear_drift += fault.get("wear", 0.0)
+        self.bias_drift += fault.get("bias", 0.0)
+
         # actuators: a pinned (intervened) value beats a requested action,
         # which beats the identification sweep, which beats the excitation
-        # dither, which beats holding position.
+        # dither, which beats holding position. The wear offset from the last
+        # step is removed before the dither so the compensation does not feed
+        # back into its own setpoint.
+        base_pump = prev["pump_rpm"] - WEAR_RPM_GAIN * prev_wear
         if action:
             valve = _clamp(action.get("valve_pos", prev["valve_pos"]), 0, 100)
-            pump = action.get("pump_rpm", prev["pump_rpm"])
+            pump = action.get("pump_rpm", base_pump)
             if "valve_pos" in action and valve != prev["valve_pos"]:
                 self.events.append({"t": self.t, "type": "valve_adjusted"})
-            if "pump_rpm" in action and pump != prev["pump_rpm"]:
+            if "pump_rpm" in action and pump != base_pump:
                 self.events.append({"t": self.t, "type": "pump_adjusted"})
         elif self.sweep:
             valve, pump = self._sweep(prev)
         elif self.excite:
             valve = self._dither(prev["valve_pos"], NOMINAL["valve_pos"],
                                  VALVE_DITHER, VALVE_DITHER_BOUND)
-            pump = self._dither(prev["pump_rpm"], NOMINAL["pump_rpm"],
+            pump = self._dither(base_pump, NOMINAL["pump_rpm"],
                                 PUMP_DITHER, PUMP_DITHER_BOUND)
         else:
-            valve, pump = prev["valve_pos"], prev["pump_rpm"]
+            valve, pump = prev["valve_pos"], base_pump
         s["pump_rpm"] = _clamp(self.fixed.get("pump_rpm", pump), PUMP_MIN, PUMP_MAX)
+        if self.wear_drift:
+            s["pump_rpm"] = _clamp(
+                s["pump_rpm"] + WEAR_RPM_GAIN * self.wear_drift, PUMP_MIN, PUMP_MAX)
         s["valve_pos"] = _clamp(self.fixed.get("valve_pos", valve), VALVE_MIN, VALVE_MAX)
 
         # process (topological order). Every observable parent is already in
         # hist at t-1 or t-2: the loops carry transport delay, so each link has
         # a direction the trace can actually show. Only the hidden maint_age
         # stays contemporaneous.
-        s["coolant_flow"] = (
+        flow = (
             0.55 * (self._lag("pump_rpm", 2) / 1000.0)
             * (1.0 - 0.60 * self._lag("filter_clog", 1))
             * (0.35 + 0.65 * (self._lag("valve_pos", 1) / 100.0))
             + jitter(0.5)
         )
+        if self.wear_drift:
+            flow *= max(0.0, 1.0 - WEAR_FLOW_GAIN * self.wear_drift)
+        s["coolant_flow"] = flow
         s["supply_temp"] = (
             18.0 + 0.25 * self._lag("ambient_temp", 1)
             + 0.06 * self._lag("load", 1)
             - 6.0 * self._lag("coolant_flow", 1) + jitter(3)
         )
-        s["pressure"] = (
+        pressure = (
             5.00 + 1.60 * self._lag("coolant_flow", 1)
             - 0.03 * self._lag("valve_pos", 1)
             + 1.20 * self._lag("filter_clog", 1) + jitter(1)
         )
-        s["vibration"] = (
+        if self.bias_drift:
+            pressure += min(BIAS_CAP, BIAS_GAIN * self.bias_drift)
+        s["pressure"] = pressure
+        vibration = (
             -0.84 + 0.80 * (self._lag("pump_rpm", 1) / 1000.0)
             + 1.50 * s["maint_age"] + jitter(2)
         )
+        if self.wear_drift:
+            vibration += WEAR_VIB_GAIN * self.wear_drift
+        s["vibration"] = vibration
         # duty and power carry their own innovation: a channel that is an exact
         # function of another makes the two edges aliases, and no CI test can
         # tell "duty -> power" from "supply -> power at the same distance".
         s["compressor_duty"] = _clamp(
             0.55 + 0.30 * (self._lag("supply_temp", 1) - 22.40) + jitter(3), 0, 1)
-        s["power_draw"] = (
+        power = (
             1.80 + 3.50 * self._lag("compressor_duty", 1)
             + 0.60 * (self._lag("pump_rpm", 1) / 1000.0)
             + 12.0 * self._lag("coolant_flow", 1) + jitter(5)
         )
+        if self.wear_drift:
+            power += WEAR_POWER_GAIN * self.wear_drift
+        s["power_draw"] = power
 
         idx = (
             self.b0
@@ -384,10 +426,15 @@ class Plant:
 
 # ---------------------------------------------------------------------------
 def simulate(steps: int = 600, *, fault_rate: float = 0.0016, fault_from: int = 120,
-             drift: bool = True, excite: bool = False, sweep: bool = False,
-             action_at: int | None = None, action: dict[str, float] | None = None,
+             fault: str = "clog", drift: bool = True, excite: bool = False,
+             sweep: bool = False, action_at: int | None = None,
+             action: dict[str, float] | None = None,
              seed: int = 7) -> tuple[Plant, list[dict[str, float]], list[dict]]:
-    """Run the clog scenario, optionally applying a control change mid-run.
+    """Run one fault scenario, optionally applying a control change mid-run.
+
+    `fault` selects the mechanism (`clog`, `wear`, `bias`); `fault_rate` is its
+    severity per step for all three. The default stays `clog`, so existing
+    callers and traces are unchanged.
 
     drift=False and fault_rate=0.0 give a stationary trace: the degradation
     ramps are frozen and only the zero-mean process noise and the excitation
@@ -403,15 +450,17 @@ def simulate(steps: int = 600, *, fault_rate: float = 0.0016, fault_from: int = 
     dithering or sweeping. /apply relies on this: it pins one actuator and
     expects the rest to freeze.
     """
+    if fault not in FAULT_EVENTS:
+        raise ValueError(f"unknown fault {fault!r}; use one of {sorted(FAULT_EVENTS)}")
     plant = Plant(seed=seed, drift=drift, excite=excite, sweep=sweep)
     rows: list[dict[str, float]] = []
     fault_start = max(1, fault_from)
     for t in range(1, steps + 1):
         if fault_rate > 0 and t == fault_start:
-            plant.events.append({"t": t, "type": "filter_changed"})
-        fault = {"clog": fault_rate} if (fault_rate and t >= fault_from) else None
+            plant.events.append({"t": t, "type": FAULT_EVENTS[fault]})
+        injection = {fault: fault_rate} if (fault_rate and t >= fault_from) else None
         act = action if (action and action_at is not None and t >= action_at) else None
-        rows.append(plant.step(act, fault))
+        rows.append(plant.step(act, injection))
     return plant, rows, plant.events
 
 

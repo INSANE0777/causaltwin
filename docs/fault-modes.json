@@ -1,0 +1,97 @@
+{
+  "discovery_edges": 16,
+  "seeds": 20,
+  "fault_rate": 0.0016,
+  "z_min": 3.0,
+  "per_fault": {
+    "clog": {
+      "root": "filter_clog",
+      "signature_median_z": {
+        "filter_clog": 25.589599959880495,
+        "pump_rpm": 0.339294238890497,
+        "coolant_flow": 13.15167672222617,
+        "pressure": 4.624275082217153,
+        "supply_temp": 8.94636745014951,
+        "vibration": 0.07560914751086331,
+        "power_draw": 6.929235033898984,
+        "risk_index": 7.937838269030379
+      },
+      "graph_accuracy": 1.0,
+      "correlation_accuracy": 1.0,
+      "graph_confusion": {
+        "pump_rpm": 0,
+        "pressure": 0,
+        "filter_clog": 20,
+        "none": 0
+      },
+      "correlation_confusion": {
+        "pump_rpm": 0,
+        "pressure": 0,
+        "vibration": 0,
+        "power_draw": 0,
+        "filter_clog": 20,
+        "none": 0
+      }
+    },
+    "wear": {
+      "root": "pump_rpm",
+      "signature_median_z": {
+        "filter_clog": 0.16968592333247307,
+        "pump_rpm": 4.665570805066322,
+        "coolant_flow": 5.47172720052153,
+        "pressure": 3.9622507772029465,
+        "supply_temp": 3.7495989410242103,
+        "vibration": 14.151966809376349,
+        "power_draw": 14.073525192981801,
+        "risk_index": 0.986788160733697
+      },
+      "graph_accuracy": 1.0,
+      "correlation_accuracy": 0.0,
+      "graph_confusion": {
+        "pump_rpm": 20,
+        "pressure": 0,
+        "filter_clog": 0,
+        "none": 0
+      },
+      "correlation_confusion": {
+        "pump_rpm": 0,
+        "pressure": 0,
+        "vibration": 12,
+        "power_draw": 8,
+        "filter_clog": 0,
+        "none": 0
+      }
+    },
+    "bias": {
+      "root": "pressure",
+      "signature_median_z": {
+        "filter_clog": 0.16968592333247307,
+        "pump_rpm": 0.339294238890497,
+        "coolant_flow": 0.22828456658179413,
+        "pressure": 19.861745230487706,
+        "supply_temp": 0.4804339497678456,
+        "vibration": 0.07560914751086331,
+        "power_draw": 0.3759013397909393,
+        "risk_index": 14.734362511863692
+      },
+      "graph_accuracy": 1.0,
+      "correlation_accuracy": 1.0,
+      "graph_confusion": {
+        "pump_rpm": 0,
+        "pressure": 20,
+        "filter_clog": 0,
+        "none": 0
+      },
+      "correlation_confusion": {
+        "pump_rpm": 0,
+        "pressure": 20,
+        "vibration": 0,
+        "power_draw": 0,
+        "filter_clog": 0,
+        "none": 0
+      }
+    }
+  },
+  "overall_graph_accuracy": 1.0,
+  "overall_correlation_accuracy": 0.6666666666666666
+}
