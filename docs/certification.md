@@ -161,14 +161,14 @@ cheapest one is compared with the same fresh validation sample. `p_a` is
 | 0.15 | 20/20 | 0/20 | 0/20 | 0.45% | 0.65% | 15.0 | 20/20 | 0/20 | 0/20 | 0.45% | 0.65% |
 | 0.18 | 20/20 | 0/20 | 0/20 | 0.10% | 0.20% | 15.0 | 20/20 | 1/20 | 1/20 | 0.10% | 25.45% |
 | 0.20 | 20/20 | 0/20 | 0/20 | 0.05% | 0.10% | 15.0 | 20/20 | 3/20 | 3/20 | 0.05% | 17.30% |
-| 0.25 | 20/20 | 0/20 | 0/20 | 0.00% | 0.05% | 15.0 | 20/20 | 10/20 | 10/20 | 5.15% | 6.20% |
+| 0.25 | 20/20 | 0/20 | 0/20 | 0.00% | 0.05% | 15.0 | 20/20 | 6/20 | 6/20 | 5.15% | 6.20% |
 | 0.30 | 20/20 | 0/20 | 0/20 | 1.65% | 2.25% | 10.0 | 20/20 | 0/20 | 0/20 | 1.65% | 2.25% |
 
 The new certificate tracks the diagonal from below at every `tau`: its chosen
 action's realised exceedance is never above `alpha`, and the bound covers the
 validation estimate on 99/100 state-tau cells (the single miss above). At
 `tau = 0.18-0.25` the twin rejects valve 65 and certifies valve 70 at cost 15;
-valve 65's true exceedance there is 5.2-25.5%, which is why the cheaper action
+valve 65's true exceedance there is 6.2-25.5%, which is why the cheaper action
 is not certifiable. At `tau = 0.30` valve 65's realised exceedance is 1-2.25%,
 so the cheap action is certified.
 
@@ -186,14 +186,14 @@ states and the same validation sample. Regenerate the SVG with
 | tau | p95 rule false (chosen) | p95 rule false (any) | CP upper on false rate | max p_a of a p95-certified action | verdict |
 |---|---|---|---|---|---|
 | 0.30 | 0/20 | 0/20 | 13.9% | 2.25% | passes (conservative here) |
-| 0.25 | 10/20 | 10/20 | 69.8% | 6.20% | **fails** |
+| 0.25 | 6/20 | 6/20 | 50.8% | 6.20% | **fails** |
 | 0.20 | 3/20 | 3/20 | 34.4% | 17.30% | **fails** |
 | 0.18 | 1/20 | 1/20 | 21.6% | 25.45% | **fails** |
 | 0.15 | 0/20 | 0/20 | 13.9% | 0.65% | passes (skips valve 65) |
 
 The negative control **fails the audit at tau = 0.25, 0.20 and 0.18**: on those
 states the p95 rule certifies valve 65, whose validation exceedance is
-5.2-25.5%, above `alpha = 5%`. It passes at `tau = 0.30` because the fitted
+6.2-25.5%, above `alpha = 5%`. It passes at `tau = 0.30` because the fitted
 model is conservative there: valve 65's model p95 is 0.17-0.29, its true
 exceedance is 1-2.25%, so `p95 <= tau` happens to be a correct statement. It
 also passes at `tau = 0.15`, where valve 65's p95 no longer clears the ceiling
