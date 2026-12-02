@@ -67,7 +67,7 @@ certified actions is `(cost, p95, action)`, never the mean.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import combinations, product
 from typing import Callable, Sequence
 
@@ -101,6 +101,13 @@ DESIGN_CRITICAL = 9
 # Model screen: only the k cheapest forecast-plausible actions are measured.
 SCREEN_K = 6
 SCREEN_MARGIN = 0.05
+# Draws used to *rank* the grid. The screen is a proposal set, never the
+# certificate, so a noisier p95 here can only lose power — it cannot make a
+# false certificate. This is the difference between a 150 s and a 40 s
+# decision; `ensemble(..., n=REPORT_DRAWS)` re-scores the chosen action at the
+# number the UI reports.
+SCREEN_DRAWS = 48
+REPORT_DRAWS = 200
 
 Rollout = Callable[[dict[str, float]], Sequence[float]]
 
@@ -282,7 +289,7 @@ def _grid(model, last: dict[str, float], k: int) -> list[dict[str, float]]:
 
 def _evaluate(model, last: dict[str, float],
               action: dict[str, float]) -> tuple[float, tuple[float, float]]:
-    return ensemble(model, last, action, HORIZON)
+    return ensemble(model, last, action, HORIZON, n=SCREEN_DRAWS)
 
 
 def _frontier(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
@@ -479,5 +486,15 @@ def search(model, last: dict[str, float], tau: float = 0.30, k: int = 1,
             "certify itself; see scripts/audit_certificate.py")
     scored = score_grid(model, last, rows)
     shortlist = screen(scored, tau, k_screen=k_screen, margin=margin)
-    return certify(shortlist, scored, last, tau, rollout, n=n, alpha=alpha,
-                   delta=delta)
+    rec = certify(shortlist, scored, last, tau, rollout, n=n, alpha=alpha,
+                  delta=delta)
+    # The grid ranked on SCREEN_DRAWS. Report the chosen action at the draw
+    # count the UI and docs quote, so `predicted_risk_p95` is comparable with
+    # the published numbers. The certificate does not depend on this.
+    action = rec.action or (shortlist[0][0] if shortlist else None)
+    if action:
+        mean, interval = ensemble(model, last, action, HORIZON,
+                                  n=REPORT_DRAWS)
+        rec = replace(rec, predicted_risk=float(mean),
+                      predicted_risk_p95=float(interval[1]))
+    return rec
