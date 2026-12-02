@@ -106,6 +106,9 @@ class Cache:
     steps_to_failure_draws: int | None = None
     certification_s: float | None = None
     timings: dict[str, float] = field(default_factory=dict)
+    # Deterministic what-if responses, keyed by the pinned actuator pair. The
+    # model and last row are frozen after startup, so a repeat is a cache hit.
+    whatif_cache: dict[tuple[float, float], dict] = field(default_factory=dict)
     warming: bool = True          # model + countdown not ready
     recommending: bool = True     # intervention search not ready
     failed: bool = False
@@ -535,6 +538,11 @@ def whatif(body: WhatIfBody) -> dict:
     provided = {name: getattr(body, name) for name in ACTUATORS
                 if getattr(body, name) is not None}
     action = _pinned(provided)
+    key = (round(float(action["valve_pos"]), 6),
+           round(float(action["pump_rpm"]), 6))
+    cached = CACHE.whatif_cache.get(key)
+    if cached is not None:
+        return cached
 
     points = rollout(CACHE.model, CACHE.last, action, HORIZON)
     _, (lo, hi) = ensemble(CACHE.model, CACHE.last, action, HORIZON, n=24)
@@ -543,12 +551,16 @@ def whatif(body: WhatIfBody) -> dict:
         {"t": i + 1, "risk": round(float(row["failure_risk"]), 6)}
         for i, row in enumerate(points)
     ]
-    return {
+    payload = {
         "trajectory": trajectory,
         "final_risk": trajectory[-1]["risk"],
         "ci": [round(float(lo), 6), round(float(hi), 6)],
         "steps": HORIZON,
     }
+    if len(CACHE.whatif_cache) >= 128:
+        CACHE.whatif_cache.clear()
+    CACHE.whatif_cache[key] = payload
+    return payload
 
 
 @app.post("/recommend")

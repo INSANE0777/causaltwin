@@ -131,12 +131,13 @@ def test_graph_reports_scores_and_edges(client):
 
 
 def test_whatif_is_fast(client):
-    body = {"valve_pos": 60.0, "pump_rpm": 2100.0}
-    assert client.post("/whatif", json=body).status_code == 200  # warm the path
-
+    # AC-13 is a latency claim about the *computation*, so every call here must
+    # be a cache miss: a distinct valve setpoint each time. Measuring repeated
+    # identical calls would time the cache and assert nothing.
     durations = []
     payload = None
-    for _ in range(5):
+    for i in range(5):
+        body = {"valve_pos": 60.0 + i, "pump_rpm": 2100.0}
         started = time.perf_counter()
         response = client.post("/whatif", json=body)
         durations.append(time.perf_counter() - started)
@@ -152,6 +153,14 @@ def test_whatif_is_fast(client):
         payload["final_risk"], abs=1e-9)
     lo, hi = payload["ci"]
     assert 0.0 <= lo <= hi <= 1.0
+
+
+def test_whatif_cache_is_per_action(client):
+    first = client.post("/whatif", json={"valve_pos": 60.0}).json()
+    other = client.post("/whatif", json={"valve_pos": 70.0}).json()
+    again = client.post("/whatif", json={"valve_pos": 60.0}).json()
+    assert first == again
+    assert first["final_risk"] != other["final_risk"]
 
 
 def test_recommend_uses_fitted_rows(client):
