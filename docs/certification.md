@@ -2,14 +2,15 @@
 
 Status: **done**. The displayed certificate is now a finite-sample upper bound
 on `P(L > tau)` measured by rolling the twin, not a statement about the fitted
-ensemble. `confidence` is gone from the payload and the UI. 101 tests pass
-(`pytest tests/ -q`); the audit is `docs/certification.json`.
+ensemble. `confidence` is gone from the payload and the UI. 122 tests pass
+(`pytest tests/ -q` on the tracked suite); the audit is
+`docs/certification.json`.
 
 Files changed: `core/optimize.py`, `app/api.py`, `app/static/index.html`,
 `tests/test_optimize.py`, `tests/test_api.py`, `scripts/audit_certificate.py`,
-this file, and the raw audit `docs/certification.json`. `README.md`, `SPEC.md`,
-`sim/`, `core/model.py`, `core/discover.py` and the ladder scripts were not
-touched.
+`scripts/plot_certificate.py`, `README.md`, `SPEC.md`, this file, the raw audit
+`docs/certification.json`, and the τ-sweep plot `docs/certification-sweep.svg`.
+`sim/`, `core/model.py` and `core/discover.py` were not changed by this work.
 
 Scope note: the legacy research scripts `scripts/measure_ac8.py` and
 `scripts/baseline_lag_aware.py` still call the old model-only `search` and now
@@ -254,44 +255,19 @@ its own 200-member forecast and is marked uncertified.
   `p_upper/n/delta/m/k_a` fields, the cached `/recommend` latency, the
   `/apply` latency, and the startup timing fields.
 
-## Proposed README / SPEC edits (not applied; another agent owns those files)
+## README / SPEC edits (applied)
 
-Replace the "confidence" language with the certificate:
-
-> **Certificate.** The recommendation is certified by the twin, not by the
-> model. The model screens the six cheapest actions whose forecast p95 is
-> within 0.05 of tau; the twin rolls each action 311 times from the cached
-> state and forms the Clopper-Pearson upper bound on `P(risk > tau)`. Holm
-> across the six screened actions controls the family-wise error at
-> `delta = 0.05`; an action is accepted iff `p_upper <= alpha = 0.05`. At the
-> demo state the valve-65 move is accepted at `p_upper = 2.0%`, `k_a = 2/311`,
-> `m = 6`. The old `confidence` field was the model's own `Phi((tau-mean)/sd)`
-> and is removed.
-
-For SPEC FR-6 / FR-8, replace "confidence" with "the twin certificate
-`p_upper` (Clopper-Pearson, Holm-adjusted over the screened set)"; state that
-`predicted_risk` and `predicted_risk_p95` are model forecasts, not
-certificates.
-
-For AC-14, the soundness criterion becomes:
-
-> When `status == "RECOMMEND"`, the action's `p_upper` is at most `alpha` under
-> the pre-registered design (`n = 311`, `delta = 0.05`, `m <= 6`). The audit
-> (`scripts/audit_certificate.py`) reports the realised exceedance on fresh
-> rollouts and the negative control; see `docs/certification.md`.
-
-Add a new AC row if wanted:
-
-> **AC-16 | The certificate is finite-sample and honest.** At `tau = 0.30` the
-> audit over 20 independent states certifies 20/20 states, the validation
-> exceedance of every certified action is at most `alpha`, and `p_upper` covers
-> `p_a` on 19/20 states (95%). The model-p95 negative control fails at
-> `tau = 0.25, 0.20, 0.18` (10/20, 3/20 and 1/20 false certificates); it is
-> conservative at `0.30` and `0.15`, which is reported rather than hidden.
+`SPEC.md` FR-6 / FR-8 now say the certificate is `p_upper` (Clopper-Pearson,
+Holm-adjusted over the screened set), and AC-14 states the finite-sample
+criterion: when `status == "RECOMMEND"`, `p_upper <= alpha` under the
+pre-registered design (`n = 311`, `delta = 0.05`, `m <= 6`), with
+`predicted_risk` and `predicted_risk_p95` explicitly model forecasts. The
+README proof table and headline carry the same statement and the audit result.
 
 ## Reproduce
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\audit_certificate.py --seeds 21-40 --validation 2000 --jobs 4
+.\.venv\Scripts\python.exe scripts\plot_certificate.py
 .\.venv\Scripts\python.exe -m pytest tests\ -q
 ```
