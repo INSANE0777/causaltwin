@@ -2,7 +2,7 @@
 
 Status: **done**. The displayed certificate is now a finite-sample upper bound
 on `P(L > tau)` measured by rolling the twin, not a statement about the fitted
-ensemble. `confidence` is gone from the payload and the UI. 122 tests pass
+ensemble. `confidence` is gone from the payload and the UI. 131 tests pass
 (`pytest tests/ -q` on the tracked suite); the audit is
 `docs/certification.json`.
 
