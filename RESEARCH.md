@@ -431,3 +431,27 @@ with `failure_risk = sigmoid(risk_index)` kept for display; φ ≤ 0.85; T = 400
   `pump_rpm → vibration` at 0.175; it measured 0.075 before the vibration gain was raised in the
   plant. This test catches weak edges but **not aliasing** — `compressor_duty` was an exact copy
   of `supply_temp` until it was given its own innovation.
+
+## 16. The excitation/confounding trade-off - a negative result (2 Dec)
+
+**Question.** Can the plant demonstrate that causal structure beats correlation, by making a *controllable* variable confounded? The mechanism tried was `maint_age -> pump_rpm`: operators push the pump as the bearing wears, so `pump_rpm` acquires a confounded association with `risk_index` on top of its genuine causal path `pump -> flow -> pressure -> risk`.
+
+`scripts/spike_confounded_actuator.py` sweeps the coupling `C` and reports the observational slope, the causal slope, the identifiability floor, and the discovery scores.
+
+**On an unexcited fault trace the reversal exists - but only for negative `C`.** Pump's causal effect on risk is *positive* (+0.68 logit per 1000 rpm at t=600; the pressure term beats the supply-temperature term), so a positive wear->pump association reinforces it. A reversal requires operators to *ease off* the pump as wear rises (`C < 0`), which is the mirror of the realistic story. At `C = -0.1` the observational slope is -31.8/1000 against a causal +0.68.
+
+**It does not survive the fit protocol.** Both the causal model and the baselines are fitted on `simulate(600, fault_rate=0.0016, drift=True, sweep=True)`, which randomises the pump over 1800-2400 rpm. On that trace the pump's sd is 216 rpm while the wear offset is 6-30 rpm - about 1%. The confounded covariance that dominates an unexcited trace is divided by the sweep variance and vanishes:
+
+| C | pump slope on the fit trace | valve slope |
+|---|---|---|
+| +0.0 | +0.42 +/- 2.59 | -0.1838 +/- 0.0025 |
+| +0.5 | +0.55 +/- 2.53 | -0.1838 +/- 0.0025 |
+| -0.5 | +0.29 +/- 2.54 | -0.1839 +/- 0.0025 |
+
+No significant reversal at any coupling in the grid. Forcing one needs |C| ~ 2, i.e. a 1200+ rpm swing per unit wear - outside the pump's envelope - and discovery collapses there (precision 0.71-0.75).
+
+**Discovery degrades at every nonzero coupling.** `vibration -> pump_rpm` at lags 0 and 1 appears, the reverse of the true `pump -> vibration@1`, because making the latent drive an actuator turns a latent common cause into observed confounding that PCMCI+ cannot represent. Precision falls 1.00 -> 0.88 at |C| = 0.1 and to 0.79 at C = -0.5. A scalar 0.80 threshold hides a *reversed actuator edge*, which is precisely the error the benchmark exists to punish.
+
+**Conclusion - the trade-off is structural.** Identification needs an excitation strong enough to span the operating envelope; demonstrating a confounder needs the confounder to dominate the actuator's variance. Those requirements are opposed. The stronger the experiment, the less any realistic confounder can bias the fit. A benchmark cannot be simultaneously a good identification experiment and a good confounding demonstration.
+
+**Consequence for the claims.** Causality's contribution in this system is identification, interpretability, and the abstention policy - not beating a correlational baseline on this plant. Do not claim otherwise; the measurement says a lag-aware VAR beats us 20/20 on realised risk, and the confound that would have punished it is not demonstrable here.
