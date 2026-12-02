@@ -13,8 +13,10 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sim.plant import OBSERVED, simulate  # noqa: E402
 
-T = int(sys.argv[1]) if len(sys.argv) > 1 else 600
-TAU = int(sys.argv[2]) if len(sys.argv) > 2 else 3
+# Parsed inside main(): reading argv at import time breaks any tool that only
+# wants to inspect the module, and it already broke the evidence-import test.
+T = 600
+TAU = 3
 
 
 def frame(rows):
@@ -22,6 +24,9 @@ def frame(rows):
 
 
 def main() -> None:
+    global T, TAU
+    T = int(sys.argv[1]) if len(sys.argv) > 1 else 600
+    TAU = int(sys.argv[2]) if len(sys.argv) > 2 else 3
     _, rows, _ = simulate(T, fault_rate=0.0, drift=False, excite=True)
     data = frame(rows)
     print(f"T={T} vars={data.shape[1]} tau_max={TAU}")

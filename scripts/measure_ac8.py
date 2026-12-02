@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import random
 import statistics
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -45,8 +46,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from core.cost_model import cost as action_cost  # noqa: E402
 from core.discover import run, score  # noqa: E402
 from core.model import ensemble, fit  # noqa: E402
-from core.optimize import HORIZON, search  # noqa: E402
+from core.optimize import HORIZON, N_ROLLOUTS, search  # noqa: E402
 from sim.plant import GT_EDGES, simulate  # noqa: E402
+
+# Matches `app/api.py::CERT_SEED`: the same draw list certifies in a script and
+# in the app, so a script's verdict is reproducible against the product.
+CERT_SEED = 0
 
 TAU = 0.30
 FAULT_RATE = 0.0016
@@ -63,6 +68,25 @@ def _graph():
 def _demo_state():
     plant, rows, _ = simulate(STATE_STEPS)
     return plant, rows[-1]
+
+
+def _twin_rollout(plant, n: int = N_ROLLOUTS):
+    """The certificate's rollout source: `n` iid clones of the demo plant.
+
+    `search` no longer certifies from the model's own ensemble; it needs the
+    twin to measure the action. Same seed list as `app/api.py` so a script and
+    the app certify against the same draws.
+    """
+    def rollout(action: dict[str, float]) -> list[float]:
+        values = []
+        for i in range(n):
+            clone = copy.deepcopy(plant)
+            clone.rng = random.Random(CERT_SEED + i)
+            rows = clone.run(HORIZON, action=action or None,
+                             fault={"clog": FAULT_RATE})
+            values.append(float(rows[-1]["failure_risk"]))
+        return values
+    return rollout
 
 
 def _realised(plant, action: dict[str, float]) -> float:
@@ -84,7 +108,8 @@ def _one_seed(seed: int) -> dict:
     _, fit_rows, _ = simulate(600, fault_rate=FAULT_RATE, drift=True,
                               sweep=True, seed=seed)
     model = fit(fit_rows, graph)
-    rec = search(model, last, tau=TAU, rows=fit_rows)
+    rec = search(model, last, tau=TAU, rows=fit_rows,
+                 rollout=_twin_rollout(plant))
 
     baseline = rec.baseline["action"]
     baseline_p95 = float(ensemble(model, last, baseline, HORIZON)[1][1])

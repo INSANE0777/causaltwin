@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import random
 import statistics
 import sys
 from concurrent.futures import ProcessPoolExecutor
@@ -49,8 +50,11 @@ from core.cost_model import cost as action_cost  # noqa: E402
 from core.discover import run, score  # noqa: E402
 from core.model import fit  # noqa: E402
 from core.optimize import (  # noqa: E402
-    ACTUATORS, ENVELOPE, HORIZON, _grid, search)
+    ACTUATORS, ENVELOPE, HORIZON, N_ROLLOUTS, _grid, search)
 from sim.plant import GT_EDGES, OBSERVED, simulate  # noqa: E402
+
+# Matches `app/api.py::CERT_SEED`: identical draw list to the product path.
+CERT_SEED = 0
 
 TAU = 0.30
 FAULT_RATE = 0.0016
@@ -204,6 +208,20 @@ def _search_lag(var: LagAwareVar, state_rows: list[dict[str, float]],
             "mean": float(mean), "p95": float(p95), "certified": False}
 
 
+def _twin_rollout(plant, n: int = N_ROLLOUTS):
+    """`n` iid clones, the same draws the app's certificate uses."""
+    def rollout(action: dict[str, float]) -> list[float]:
+        values = []
+        for i in range(n):
+            clone = copy.deepcopy(plant)
+            clone.rng = random.Random(CERT_SEED + i)
+            rows = clone.run(HORIZON, action=action or None,
+                             fault={"clog": FAULT_RATE})
+            values.append(float(rows[-1]["failure_risk"]))
+        return values
+    return rollout
+
+
 def _one_seed(args) -> dict:
     seed, graph, state_rows, plant = args
     _, fit_rows, _ = simulate(600, fault_rate=FAULT_RATE, drift=True,
@@ -211,7 +229,8 @@ def _one_seed(args) -> dict:
     last = state_rows[-1]
 
     model = fit(fit_rows, graph)
-    causal = search(model, last, tau=TAU, rows=fit_rows)
+    causal = search(model, last, tau=TAU, rows=fit_rows,
+                    rollout=_twin_rollout(plant))
     causal_realised = _realised(plant, causal.action)
 
     var = LagAwareVar(fit_rows)
