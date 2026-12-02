@@ -230,9 +230,10 @@ proxy.
   An empty claim set is perfect precision; 0.0 read as a failure beside the
   directed score.
 - The discovery gate was **not** widened in response to any rung.
-- `README.md` and `SPEC.md` were not edited; proposed sentences are below.
+- `README.md` now carries the nominal distribution in "The proof", with a
+  condensed version of the sentence below. `SPEC.md` was not edited.
 
-## Proposed sentences for README/SPEC (not applied)
+## Candidate sentences for README/SPEC
 
 **README:** "Across 20 seeds at T = 4000, median precision and recall stay at
 or above 0.80 at phi = 0.98 (0.842/1.000, zero reverse edges), at T = 500
