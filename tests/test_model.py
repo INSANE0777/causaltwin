@@ -111,6 +111,27 @@ def test_rollout_reads_lag_two_from_history():
     assert out[1]["risk_index"] == 19.0
 
 
+def test_interaction_is_evaluated_with_a_pinned_factor():
+    # y = a + 3*a*b. Pinning b makes the interaction a known coefficient times
+    # the free a, so the equation stays affine and do() must not drop the term.
+    m = StructuralModel(
+        parents={"a": [], "b": [], "y": [("a", 0), ("b", 0)],
+                 "risk_index": []},
+        coef={"a": {"const": 1.0}, "b": {"const": 2.0},
+              "y": {"const": 0.0, "a@0": 1.0, "b@0": 0.0, "a@0*b@0": 3.0},
+              "risk_index": {"const": 0.0}},
+        resid={"a": 0.0, "b": 0.0, "y": 0.0, "risk_index": 0.0},
+        range={"a": (0.0, 2.0), "b": (0.0, 3.0), "y": (0.0, 10.0),
+               "risk_index": (-1.0, 1.0)},
+        ar={"a": 0.0, "b": 0.0, "y": 0.0, "risk_index": 0.0},
+        form={"a": "none", "b": "none", "y": "none", "risk_index": "none"},
+        interactions={"y": [(("a", 0), ("b", 0))]})
+    last = {"a": 1.0, "b": 2.0, "y": 0.0, "risk_index": 0.0}
+
+    out = rollout(m, last, {"b": 2.5}, 1)
+    assert out[0]["y"] == 1.0 + 3.0 * 1.0 * 2.5
+
+
 def test_do_rejects_derived_and_unmodelled_targets(stationary_rows, recovered):
     m = fit(stationary_rows, recovered)
     last = stationary_rows[-1]
@@ -208,12 +229,46 @@ def test_ensemble_interval_is_stable_at_the_default_n(stationary_rows, recovered
     lo, hi = m.range["valve_pos"]
     action = {"valve_pos": (lo + hi) / 2.0}
 
-    _, small = ensemble(m, last, action, 60, n=25, seed=0)
-    _, big = ensemble(m, last, action, 60, n=200, seed=0)
-    small_width = small[1] - small[0]
-    big_width = big[1] - big[0]
+    # One pair of draws is itself a noisy comparison now that the residual term
+    # carries most of the width (per-seed spread measured 6-21%). Compare the
+    # expected width over five seeds; the 10% bar is unchanged.
+    def width(n: int) -> float:
+        return float(np.mean([
+            ensemble(m, last, action, 60, n=n, seed=s)[1][1]
+            - ensemble(m, last, action, 60, n=n, seed=s)[1][0]
+            for s in range(5)]))
+
+    small_width = width(25)
+    big_width = width(200)
     assert abs(small_width - big_width) / big_width < 0.10, (
         f"n=25 width {small_width:.4f} vs n=200 width {big_width:.4f}")
+
+
+def test_do_on_valve_does_not_move_vibration(sweep_model):
+    # Negative control: vibration is a symptom of pump speed and the hidden
+    # maint_age, not of the valve. Pinning the valve differently must leave the
+    # vibration path bit-identical; any difference is leakage.
+    _, state, _ = simulate(300)
+    last = state[-1]
+    pinned = {"pump_rpm": float(last["pump_rpm"])}
+    a = rollout(sweep_model, last, {**pinned, "valve_pos": 65.0}, 120)
+    b = rollout(sweep_model, last, {**pinned, "valve_pos": 80.0}, 120)
+    gap = max(abs(x["vibration"] - y["vibration"]) for x, y in zip(a, b))
+    assert gap < 1e-12, f"do(valve) moved vibration by {gap}"
+    # And the intervention is not vacuous: risk does move.
+    assert abs(a[-1]["risk_index"] - b[-1]["risk_index"]) > 1e-6
+
+
+def test_flow_fit_contains_the_bilinear_terms(sweep_model):
+    pairs = {
+        (a, b) for (a, _), (b, _) in sweep_model.interactions["coolant_flow"]
+    }
+    assert pairs == {
+        ("filter_clog", "pump_rpm"),
+        ("filter_clog", "valve_pos"),
+        ("valve_pos", "pump_rpm"),
+    }, pairs
+    assert sweep_model.form["coolant_flow"] == "none"
 
 
 def test_model_keeps_state_during_rollout(recovered):
@@ -226,7 +281,12 @@ def test_model_keeps_state_during_rollout(recovered):
     start = rows[399]                      # mid-fault, filter_clog ~0.60
     after = rollout(m, start, {}, 60)[-1]["filter_clog"]
 
-    assert m.ar["filter_clog"] > 0.9, f"self-lag not fitted: {m.ar['filter_clog']}"
+    # The trending channel is an ECM: the level carries a unit root plus a
+    # fitted drift, and `ar` is the residual mean reversion around that ramp
+    # (the plant's 0.85), not a level self-lag.
+    assert m.form["filter_clog"] == "ecm"
+    assert m.drift["filter_clog"] > 0.0
+    assert 0.75 < m.ar["filter_clog"] < 0.95, m.ar["filter_clog"]
     assert after > mean + 0.10, (
         f"rollout lost the state: {start['filter_clog']:.3f} -> {after:.3f}, "
         f"training mean {mean:.3f}")

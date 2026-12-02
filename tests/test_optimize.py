@@ -177,14 +177,28 @@ def test_frontier_is_pareto_on_p95(rec):
         "the frontier carries the mean at the recommendation's cost, not p95")
 
 
-def test_abstains_when_nothing_clears_tau(model, fit_rows):
-    # A severe late-fault state: even valve 100 cannot bring the horizon p95
-    # under 0.05. At the t=300 state the same ceiling is achievable now that
-    # valve 100 is inside the fitted range, so that state no longer abstains.
+def test_late_fault_state_is_saved_by_the_valve(model, fit_rows):
+    # Re-measured after the model fixes: this state used to abstain, but the
+    # plant itself clears tau at valve 85 (200-seed p95 0.041) while valve 55
+    # is 0.97 (p95 0.972). The old "nothing clears" premise was an artefact of
+    # the flat self-lag forecast, not a property of the plant.
     _, rows, _ = simulate(600)
     r = search(model, rows[-1], tau=0.05, rows=fit_rows)
+    assert r.status == "RECOMMEND"
+    assert r.predicted_risk_p95 <= 0.05
+    assert r.action["valve_pos"] >= 82.0
+    assert r.action["pump_rpm"] == pytest.approx(rows[-1]["pump_rpm"])
+
+
+def test_abstains_when_nothing_clears_tau(model, fit_rows):
+    # Re-measured after the fixes: at tau=0.05 valve 85 clears (the plant's
+    # 200-seed p95 there is 0.041), so the old premise is now a save. The
+    # abstain path still fires on the same severe state at tau=0.001, where
+    # even valve 100 is unsafe for the plant too (200-seed p95 0.0016).
+    _, rows, _ = simulate(600)
+    r = search(model, rows[-1], tau=0.001, rows=fit_rows)
     assert r.status == "ABSTAIN" and r.action == {}
-    assert r.predicted_risk_p95 > 0.05      # the best achievable is still unsafe
+    assert r.predicted_risk_p95 > 0.001     # the best achievable is still unsafe
     assert r.cost == 0.0
 
 
