@@ -43,8 +43,9 @@ first hash. The new branches are skipped entirely when their state is zero.
 
 * Discovery: one clean stationary trace, `simulate(4000, fault_rate=0,
   drift=False, excite=True)`, PCMCI+ with the committed settings. It recovers
-  **16 directed edges, exactly the 16 observable `GT_EDGES`**, plus the known
-  `vibration`/`risk_index` indeterminate pair from the hidden confounder.
+  **16 directed edges, exactly the 16 observable `GT_EDGES`**, plus two
+  indeterminate pairs (the known `vibration`/`risk_index` confounder pair and a
+  `compressor_duty`/`filter_clog` pair). Only directed edges feed attribution.
 * Fault traces: 20 seeds × 600 steps, onset t=120, severity 0.0016/step,
   `drift=False, excite=True`. `drift=False` keeps the natural maintenance ramp
   out of the experiment, so the injected fault is the only degradation.
