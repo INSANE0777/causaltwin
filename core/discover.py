@@ -219,7 +219,9 @@ def score(found: GraphResult, truth, unobservable=None,
     indeterminate = set(found.indeterminate)
     denom = len(got) + len(indeterminate)
     precision_including_indeterminate = tp / denom if denom else 0.0
-    precision_skeleton = tp_skeleton / len(skeleton) if skeleton else 0.0
+    # No skeleton claims is perfect precision: there are no wrong claims to
+    # charge, and 0.0 would read as a failure beside the directed score.
+    precision_skeleton = tp_skeleton / len(skeleton) if skeleton else 1.0
 
     found_conf = set(found.confounded)
     conf_tp = len(found_conf & confounded_truth)

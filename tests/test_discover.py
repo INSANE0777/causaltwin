@@ -95,6 +95,16 @@ def test_score_arithmetic_is_correct():
     assert r.shd_directed == 1 and r.shd_all == 2
 
 
+def test_precision_skeleton_is_perfect_when_nothing_is_claimed():
+    # Making no skeleton claim cannot be a wrong skeleton claim.
+    found = GraphResult(edges=[("a", "b", 1)], variables=["a", "b"])
+    r = score(found, [("a", "b", 1, 1.0)])
+    assert r.precision_skeleton == 1.0
+
+    wrong = GraphResult(skeleton=[("b", "a", 0)], variables=["a", "b"])
+    assert score(wrong, [("a", "b", 1, 1.0)]).precision_skeleton == 0.0
+
+
 def test_dropped_channel_is_not_scored():
     # `_series` drops a constant channel, so its truth edges must leave the
     # denominator instead of counting as missed recall.

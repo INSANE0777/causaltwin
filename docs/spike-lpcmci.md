@@ -106,7 +106,7 @@ for skeleton claims that are not true edges.
 
 | Method | precision_directed | precision_including_indeterminate | precision_skeleton | recall | recall_directed | F1 | shd_directed | shd_all | confounded_precision | Runtime | Role |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| PCMCI+ | **1.000** | **0.889** | 0.000 (0 claims) | **1.000** | **1.000** | **1.000** | **0** | **2** | 0.000 (0 claims) | 0.9 s | primary |
+| PCMCI+ | **1.000** | **0.889** | 1.000 (0 claims) | **1.000** | **1.000** | **1.000** | **0** | **2** | 0.000 (0 claims) | 0.9 s | primary |
 | LPCMCI | 1.000 | 1.000 | 0.333 | 1.000 | 0.938 | 0.968 | 1 | 3 | 0.500 (1 TP, 1 FP) | 4.2 s | confounder contrast |
 
 PCMCI+'s two indeterminate pairs are `vibration ↔ risk_index` (`x-x`) and
@@ -117,6 +117,8 @@ longer free. LPCMCI has no indeterminate links, but three skeleton (`o->`) claim
 `filter_clog → vibration@1`. That is why its directed recall is 15/16 while its
 skeleton-inclusive recall is 16/16, why `precision_skeleton` is 1/3, and why `shd_all` is
 3: the missing directed `pump_rpm → coolant_flow@2` plus the two false skeleton claims.
+An empty skeleton set scores `precision_skeleton = 1.000` — no wrong claim is perfect
+precision, and the old 0.000 read as a failure beside the directed 1.000.
 
 **Gate: PASS.** PCMCI+ is promoted to primary per SPEC risk 1 ("fall back to PCMCI+ and
 say so"): with no contemporaneous edges to orient, its causal-sufficiency assumption costs
