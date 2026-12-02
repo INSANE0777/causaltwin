@@ -29,12 +29,12 @@ flowchart LR
   C -->|"action"| A["Apply<br/>2 clones · 120 steps"]
   A -.->|"realised risk"| P
   linkStyle 2 stroke:#d62828,stroke-width:3px
-  classDef novel fill:#fff,stroke:#d62828,stroke-width:2px
-  class S novel
-  class C novel
+  classDef split fill:#fff,stroke:#d62828,stroke-width:2px
+  class S split
+  class C split
 ```
 
-The model screen reads the fitted model and the last observed row; the certificate reads the twin. Certification runs at startup against deep copies of the cached plant and is cached with the model, so requests do not repeat it. `/apply` is the request-time oracle read: it deep-copies the cached plant, runs the certified action and the baseline 120 steps each, and returns forecast and realised risk together.
+The two outlined boxes are the split this project is built around. **The certificate itself is not new** — a one-sided Clopper–Pearson bound on a failure probability, multiplicity-corrected over a finite candidate set with an abstain option, is published robotics certification (Vincent, Feldman & Schwager, IEEE T-RO 2024, arXiv:2309.10874). What that work explicitly does **not** do is propose the candidates. The claim here is narrower and is measured: **in this pipeline the binding constraint on decision cost is the proposer's ability to generate the effective intervention, not the tightness of the certificate.** A model that can certify an action but never proposes it yields no certified decision at all — which is what the lag-aware baseline does at ₹15–20 against our ₹10. Prior art and the full comparison: `RESEARCH.md` §17.
 
 ## The proof
 
