@@ -110,6 +110,36 @@ def test_series_drops_a_constant_channel():
     assert names == ["a"] and data.shape == (5, 1)
 
 
+def test_explicit_variables_override_the_plant_strip():
+    rows = [{"a": float(i), "b": float(i % 2), "maint_age": 0.1}
+            for i in range(50)]
+    names, data = _series(rows, ["a", "b"])
+    assert names == ["a", "b"] and data.shape == (50, 2)
+
+
+def test_explicit_variables_reject_a_missing_channel():
+    rows = [{"a": float(i)} for i in range(10)]
+    with pytest.raises(ValueError, match="missing from rows"):
+        _series(rows, ["a", "not_a_channel"])
+
+
+def test_score_against_a_supplied_truth_uses_its_own_strip_set():
+    found = GraphResult(edges=[("x", "y", 1)],
+                        variables=["x", "y", "failure_risk"])
+    truth = [("x", "y", 1, 1.0), ("x", "failure_risk", 1, 1.0)]
+
+    # The plant default hides failure_risk, so its truth edge leaves the score.
+    assert score(found, truth).recall_directed == 1.0
+    # An external graph can declare nothing unobservable.
+    external = score(found, truth, unobservable=set(), confounded_truth=set())
+    assert external.recall_directed == 0.5 and external.shd_directed == 1
+
+
+def test_score_against_a_supplied_confounded_pair():
+    found = GraphResult(confounded=[("a", "b")], variables=["a", "b"])
+    assert score(found, [], confounded_truth={("a", "b")}).confounded_tp == 1
+
+
 def test_windowed_rejects_an_oversized_window():
     with pytest.raises(ValueError, match="window size"):
         windowed([{"a": 1.0}] * 3, size=4)

@@ -10,6 +10,10 @@ The plant's rows also carry the hidden `maint_age` state and the display-only
 discovery. `tau` in tigramite is exactly the ground truth's `lag n = t-n -> t`
 (proved in test_lag_convention).
 
+Passing `variables=` overrides that plant-specific strip, and passing `truth=`
+plus `unobservable=`/`confounded_truth=` to `score` scores an external graph.
+The defaults keep the plant call sites unchanged.
+
 PAG marks are scored by claim strength. `-->` is a directed claim and the only
 kind that can be a directed true positive. `o->`/`x->` are skeleton claims: they
 count toward skeleton-inclusive recall, never toward directed precision or
@@ -88,8 +92,15 @@ class GraphResult:
     confounded_precision: float = 0.0
 
 
-def _series(rows: list[dict[str, float]]) -> tuple[list[str], np.ndarray]:
-    names = [k for k in rows[0] if k not in HIDDEN and k not in DISPLAY_ONLY]
+def _series(rows: list[dict[str, float]],
+            variables: list[str] | None = None) -> tuple[list[str], np.ndarray]:
+    if variables is None:
+        names = [k for k in rows[0] if k not in HIDDEN and k not in DISPLAY_ONLY]
+    else:
+        names = list(variables)
+        missing = [v for v in names if v not in rows[0]]
+        if missing:
+            raise ValueError(f"variables missing from rows: {missing}")
     data = np.asarray([[r[v] for v in names] for r in rows], dtype=float)
     # A constant channel has no defined partial correlation; drop it rather
     # than let ParCorr emit NaN. A clamped channel keeps only float-roundoff
@@ -155,10 +166,11 @@ def _extract(graph: np.ndarray, values: np.ndarray, names: list[str]) -> GraphRe
     )
 
 
-def run(rows: list[dict[str, float]], method: str = "pcmci") -> GraphResult:
+def run(rows: list[dict[str, float]], method: str = "pcmci",
+        variables: list[str] | None = None) -> GraphResult:
     if method not in ("lpcmci", "pcmci"):
         raise ValueError(f"unknown method {method!r}; use 'lpcmci' or 'pcmci'")
-    names, data = _series(rows)
+    names, data = _series(rows, variables)
     frame = DataFrame(data)
     if method == "pcmci":
         res = PCMCI(frame, cond_ind_test=ParCorr(), verbosity=0).run_pcmciplus(
@@ -169,10 +181,15 @@ def run(rows: list[dict[str, float]], method: str = "pcmci") -> GraphResult:
     return _extract(res["graph"], res["val_matrix"], names)
 
 
-def score(found: GraphResult, truth) -> GraphResult:
+def score(found: GraphResult, truth, unobservable=None,
+          confounded_truth=None) -> GraphResult:
     # Edges touching a hidden or display-only variable are not discoverable
-    # sensor channels and cannot be scored.
-    unobservable = HIDDEN | DISPLAY_ONLY
+    # sensor channels and cannot be scored. An external graph supplies its own
+    # strip set (usually empty) and latent pairs.
+    if unobservable is None:
+        unobservable = HIDDEN | DISPLAY_ONLY
+    if confounded_truth is None:
+        confounded_truth = TRUTH_CONFOUNDED
     variables = set(found.variables)
     truth_edges = {
         (str(src), str(dst), int(lag))
@@ -205,8 +222,8 @@ def score(found: GraphResult, truth) -> GraphResult:
     precision_skeleton = tp_skeleton / len(skeleton) if skeleton else 0.0
 
     found_conf = set(found.confounded)
-    conf_tp = len(found_conf & TRUTH_CONFOUNDED)
-    conf_fp = len(found_conf - TRUTH_CONFOUNDED)
+    conf_tp = len(found_conf & confounded_truth)
+    conf_fp = len(found_conf - confounded_truth)
     conf_precision = conf_tp / (conf_tp + conf_fp) if conf_tp + conf_fp else 0.0
 
     shd_directed = len(got ^ truth_edges)

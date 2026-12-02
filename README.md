@@ -43,6 +43,18 @@ The search reads the fitted model and the last observed row, never the simulator
 | **Realised vs predicted.** 8.5% predicted (p95 17.9%), 10.2% realised after 120 steps, for ₹10.0. | `POST /apply` steps a deep copy of the cached plant for 120 steps with the valve pinned and returns `predicted_risk`, `predicted_risk_p95` and `realised_risk` in one response. `tests/test_api.py` covers the endpoint. |
 | **Baseline comparison.** Correlation-only opens the valve to 100 for ₹45.0 — 4.5× the cost — predicting 0.005% with p95 0.013%, so it *certifies*; it realises 0.006%. **Across 20 fit seeds:** both actions certify on 20/20. The causal action remains the cheapest certified move. | The same `/apply` response runs the baseline on a second clone and returns `baseline_realised_risk`, `baseline_predicted_risk_p95` and `cost_ratio`. The baseline is the argmin over the same candidate set of an unrestricted regression of risk on all observed variables (`core/optimize.py::_correlation_action`). The 20-seed table is `scripts/measure_ac8.py`. |
 
+## Transfer to real data
+
+We ran the same PCMCI+ configuration on [causRCA](https://github.com/causalgraph/causRCA), a public industrial dataset with an expert graph, and the directed claim does not transfer: skeleton F1 is 0.50 / 0.39 / 0.32 and directed F1 is 0.53 / 0.18 / 0.00 on coolant / hydraulic / probe, against 1.00 on the synthetic plant — while our replication of causRCA's published PCMCI row matches its F1 exactly (0.2581 / 0.1579 / 0.2899), so the gap is the method and the data, not the harness.
+
+| Subsystem | Scorable vars | Expert edges | Ours skeleton F1 | Ours directed F1 | causRCA PCMCI F1 |
+|---|---:|---:|---:|---:|---:|
+| Coolant | 17 | 11 | 0.500 | 0.533 | 0.2581 |
+| Hydraulic | 17 | 18 | 0.385 | 0.182 | 0.1579 |
+| Probe | 11 | 15 | 0.316 | 0.000 | 0.2899 |
+
+Protocol, SHD conventions, and the exact replication: `docs/tier2-causrca.md`.
+
 ## What this does not do
 
 - **The plant was rebuilt to be discoverable:** every edge is lagged, the risk index is linear, and the latent is white. `precision 1.00` is partly a property of that design, not of the method alone.
@@ -58,7 +70,7 @@ The search reads the fitted model and the last observed row, never the simulator
 - **LPCMCI is marked experimental** in tigramite's own documentation. It is used only as the latent-confounder contrast; PCMCI+ is primary.
 - **The confounder is white noise by construction.** A persistent latent puts a directed lagged proxy into the observed projection that no latent-aware method can distinguish from a cause, so the confounding demo holds for a memoryless latent only.
 - **One plant, one failure mode, one screen.** No multi-plant, no persistence, no auth.
-- **Synthetic data only.** The real-hardware tier (causRCA) was scoped out to keep the closed loop.
+- **The closed loop is synthetic.** The causRCA transfer test is reported above and in `docs/tier2-causrca.md`; it does not reproduce the synthetic graph-recovery numbers.
 
 ## Reproduce
 
