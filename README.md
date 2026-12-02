@@ -1,12 +1,12 @@
 ![CausalTwin](docs/hero.png)
 
-*26.2% risk now → 8.5% after a ₹10.0 valve change, against a 30% ceiling. `Apply` runs both the causal recommendation and the correlation-only baseline on the plant: the cheap move realises 10.2%; the ₹45 valve-100 brute force realises 0.006% — the model now predicts that too, so both certify.*
+*26.2% risk now → 10.1% after a ₹10.0 valve change, against a 30% ceiling. `Apply` runs both the causal recommendation and the correlation-only baseline on the plant: the cheap move realises 10.2%; the ₹45 valve-100 brute force realises 0.006% — the model now predicts that too, so both certify.*
 
 A causal digital twin that finds the cheapest change which stops a machine failing — and proves it by applying it.
 
 > **The claim is minimality, not safety.** On all 20 fit seeds it recommends a ₹10 valve move and abstains on none; the ceiling is met and 98 of 100 plant noise realisations stay under it. The correlation-only baseline also certifies — it opens the valve to 100, costs ₹45, and drives risk to 0.006%. That buys ten extra risk points for 4.5× the price. **Minimal intervention means stopping at the ceiling, not at zero.**
 
-*One instance: predicted 8.5% (p95 17.9%), realised 10.2%. The correlation-only model's ₹45 action is also certifiable — on all 20 seeds. The old certified-vs-uncertified contrast was an artefact of fitting on a narrow dither band; with a fit that spans the envelope it holds on 0 of 20.*
+*One instance: predicted 10.1% (p95 16.6%), realised 10.2%. The correlation-only model's ₹45 action is also certifiable — on all 20 seeds. The old certified-vs-uncertified contrast was an artefact of fitting on a narrow dither band; with a fit that spans the envelope it holds on 0 of 20.*
 
 ```bash
 uv run uvicorn app.api:app --port 8010
