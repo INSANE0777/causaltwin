@@ -28,7 +28,9 @@ from __future__ import annotations
 import copy
 import logging
 import math
+import random
 import threading
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -44,8 +46,8 @@ from core.cost_model import cost
 from core.discover import GraphResult, run, score, windowed
 from core.model import _run, _support, ensemble, fit, rollout
 from core.optimize import (
-    ACTUATORS, DELTA, ENVELOPE, HORIZON, Recommendation, _grid as _search_grid,
-    search)
+    ACTUATORS, DELTA, ENVELOPE, HORIZON, N_ROLLOUTS, Recommendation,
+    _grid as _search_grid, search)
 
 ROOT = Path(__file__).resolve().parents[1]
 CALIB = ROOT / "calib.json"
@@ -60,6 +62,10 @@ TREND_WINDOW = 120          # the linear comparison only
 FAIL_RISK = 0.90
 COUNTDOWN_STEPS = 600
 COUNTDOWN_SEED = 0
+# Certification is a twin measurement, not a model read: each rollout is a deep
+# copy of the cached plant with its own fixed seed, so the sample is iid from
+# the same state. The audit uses disjoint seed blocks.
+CERT_SEED = 0
 
 LOG = logging.getLogger("causaltwin.api")
 
@@ -98,6 +104,8 @@ class Cache:
     steps_to_failure_linear: int | None = None
     steps_to_failure_never: int | None = None
     steps_to_failure_draws: int | None = None
+    certification_s: float | None = None
+    timings: dict[str, float] = field(default_factory=dict)
     warming: bool = True          # model + countdown not ready
     recommending: bool = True     # intervention search not ready
     failed: bool = False
@@ -166,6 +174,7 @@ def _model_countdown(model, last: dict[str, float]
 
 
 def _build() -> None:
+    started = time.perf_counter()
     if not CALIB.is_file():
         raise RuntimeError(
             f"calib.json is required at {CALIB}; run `python -m sim.calibrate`")
@@ -210,11 +219,13 @@ def _build() -> None:
         CACHE.recommending = False
         return
 
+    CACHE.timings["build_s"] = time.perf_counter() - started
     threading.Thread(target=_finish_warm, args=(oracle, discovery_rows),
                      name="causaltwin-warm", daemon=True).start()
 
 
 def _finish_warm(oracle, discovery_rows: list[dict[str, float]]) -> None:
+    warm_started = time.perf_counter()
     try:
         # LPCMCI is the latent-confounder contrast. Its bidirected claims are
         # kept only where PCMCI+ also leaves the same pair unresolved, which
@@ -258,12 +269,16 @@ def _finish_warm(oracle, discovery_rows: list[dict[str, float]]) -> None:
         _, fit_rows, _ = oracle.simulate(
             600, fault_rate=FAULT_RATE, drift=True, sweep=True, seed=FIT_SEED)
         CACHE.fit_rows = fit_rows
+        t_fit = time.perf_counter()
         model = fit(fit_rows, CACHE.graph)
         CACHE.model = model
+        CACHE.timings["fit_s"] = time.perf_counter() - t_fit
         # Count the optimiser's actual candidate set, so the UI never hardcodes
         # a grid size that a later envelope change would contradict.
         CACHE.candidates = len(_search_grid(model, CACHE.last, 1))
+        t_countdown = time.perf_counter()
         median, p05, p95, never, draws = _model_countdown(model, CACHE.last)
+        CACHE.timings["countdown_s"] = time.perf_counter() - t_countdown
         CACHE.steps_to_failure = median
         CACHE.steps_to_failure_p05 = p05
         CACHE.steps_to_failure_p95 = p95
@@ -273,28 +288,52 @@ def _finish_warm(oracle, discovery_rows: list[dict[str, float]]) -> None:
         LOG.info("model ready: countdown %d (%d-%d), %d/%d capped",
                  median, p05, p95, never, draws)
 
+        t_search = time.perf_counter()
         rec = _search_recommendation(model, CACHE.last, fit_rows)
-        # The baseline is compared on the same acceptance statistic as the
-        # recommendation. Its mean alone cannot say whether it was certified.
-        CACHE.baseline_p95 = float(
-            ensemble(model, CACHE.last, rec.baseline["action"], HORIZON)[1][1])
+        CACHE.certification_s = time.perf_counter() - t_search
+        CACHE.timings["certification_s"] = CACHE.certification_s
+        CACHE.baseline_p95 = rec.baseline.get("predicted_risk_p95")
         CACHE.rec = rec
-        LOG.info("search ready: %s cost=%.2f candidates=%s baseline p95=%.4f",
-                 rec.status, rec.cost, CACHE.candidates, CACHE.baseline_p95)
+        LOG.info("search ready: %s cost=%.2f candidates=%s m=%d p_upper=%s "
+                 "baseline forecast p95=%.4f",
+                 rec.status, rec.cost, CACHE.candidates, rec.m,
+                 rec.p_upper, CACHE.baseline_p95)
     except Exception:
         LOG.exception("model or search warm failed; recommendation unavailable")
         CACHE.failed = True
     finally:
+        CACHE.timings["warm_s"] = time.perf_counter() - warm_started
         CACHE.warming = False
         CACHE.recommending = False
 
 
+def _twin_rollouts(action: dict[str, float]) -> list[float]:
+    """`n` iid 120-step plant outcomes from the cached state.
+
+    Each rollout is a deep copy with its own seed: the certificate is a
+    finite-sample statement about the plant, not a read of the model ensemble.
+    The same seed list is used for every action, so the comparison between
+    screened actions is paired; within an action the draws are iid.
+    """
+    if CACHE.plant is None:
+        raise RuntimeError("the twin is not built yet")
+    values: list[float] = []
+    for i in range(N_ROLLOUTS):
+        clone = copy.deepcopy(CACHE.plant)
+        clone.rng = random.Random(CERT_SEED + i)
+        rows = clone.run(HORIZON, action=action, fault={"clog": FAULT_RATE})
+        values.append(float(rows[-1]["failure_risk"]))
+    return values
+
+
 def _search_recommendation(model, last: dict[str, float],
-                           fit_rows: list[dict[str, float]]) -> Recommendation:
+                           fit_rows: list[dict[str, float]],
+                           rollout=None) -> Recommendation:
     # Invariant: the optimiser sees observed channels only; the latent is never
     # exposed to it. `last` is built from OBSERVED in _build; this helper is the
     # single call site, so a test can spy on the argument it receives.
-    return search(model, last, tau=TAU, rows=fit_rows)
+    return search(model, last, tau=TAU, rows=fit_rows,
+                  rollout=_twin_rollouts if rollout is None else rollout)
 
 
 def _support_json(action: dict[str, float]) -> dict:
@@ -316,30 +355,61 @@ def _support_json(action: dict[str, float]) -> dict:
 
 
 def _rec_json(rec: Recommendation) -> dict:
-    baseline_p95 = CACHE.baseline_p95
+    baseline = rec.baseline
+    baseline_p95 = baseline.get("predicted_risk_p95")
     support = _support_json(rec.action)
-    baseline_support = _support_json(rec.baseline["action"])
+    baseline_support = _support_json(baseline["action"])
     return {
         "status": rec.status,
         "action": {k: round(float(v), 6) for k, v in rec.action.items()},
+        # Forecast diagnostics only; the certificate is p_upper.
         "predicted_risk": round(float(rec.predicted_risk), 6),
         "predicted_risk_p95": round(float(rec.predicted_risk_p95), 6),
-        "certified": bool(rec.predicted_risk_p95 <= TAU),
-        "confidence": round(float(rec.confidence), 6),
+        "certified": bool(rec.certified),
+        "p_upper": (round(float(rec.p_upper), 6)
+                    if rec.p_upper is not None else None),
+        "n": int(rec.n),
+        "delta": float(rec.delta),
+        "alpha": float(rec.alpha),
+        "m": int(rec.m),
+        "k_a": int(rec.k_a) if rec.k_a is not None else None,
+        "certificates": [
+            {
+                "action": {k: round(float(v), 6)
+                           for k, v in cert.action.items()},
+                "cost": round(float(cert.cost), 6),
+                "predicted_risk": round(float(cert.predicted_risk), 6),
+                "predicted_risk_p95": round(float(cert.predicted_risk_p95), 6),
+                "k_a": int(cert.k_a),
+                "n": int(cert.n),
+                "delta": float(rec.delta),
+                "m": int(rec.m),
+                "rank": int(cert.rank) if cert.rank is not None else None,
+                "level": (round(float(cert.level), 6)
+                          if cert.level is not None else None),
+                "p_upper": (round(float(cert.p_upper), 6)
+                            if cert.p_upper is not None else None),
+                "certified": bool(cert.certified),
+            }
+            for cert in rec.certificates
+        ],
         "cost": round(float(rec.cost), 6),
         "candidates": CACHE.candidates,
+        "screened": int(rec.m),
         "support": support["support"],
         "within_support": support["within_support"],
         "extrapolation_factor": support["extrapolation_factor"],
         "baseline": {
             "action": {k: round(float(v), 6)
-                       for k, v in rec.baseline["action"].items()},
-            "predicted_risk": round(float(rec.baseline["predicted_risk"]), 6),
+                       for k, v in baseline["action"].items()},
+            "predicted_risk": round(float(baseline["predicted_risk"]), 6),
             "predicted_risk_p95": (round(float(baseline_p95), 6)
                                    if baseline_p95 is not None else None),
-            "certified": (bool(baseline_p95 <= TAU)
-                          if baseline_p95 is not None else None),
-            "cost": round(float(rec.baseline["cost"]), 6),
+            # A p95 forecast clearing tau is not a certificate; it is the
+            # comparison diagnostic. Only the twin's p_upper certifies.
+            "forecast_clears_tau": (bool(baseline_p95 <= TAU)
+                                    if baseline_p95 is not None else None),
+            "cost": round(float(baseline["cost"]), 6),
             "support": baseline_support["support"],
             "within_support": baseline_support["within_support"],
             "extrapolation_factor": baseline_support["extrapolation_factor"],
@@ -347,6 +417,9 @@ def _rec_json(rec: Recommendation) -> dict:
         "frontier": [[round(float(c), 6), round(float(r), 6)]
                      for c, r in rec.frontier],
         "tau": TAU,
+        "certification_seconds": (round(float(CACHE.certification_s), 3)
+                                  if CACHE.certification_s is not None else None),
+        "certification_n": N_ROLLOUTS,
     }
 
 
@@ -421,6 +494,11 @@ def state() -> dict:
         "tau": TAU,
         "ranges": CACHE.ranges,
         "candidates": CACHE.candidates,
+        "certification_n": N_ROLLOUTS,
+        "certification_seconds": (round(float(CACHE.certification_s), 3)
+                                  if CACHE.certification_s is not None else None),
+        "timings": {key: round(float(value), 3)
+                    for key, value in CACHE.timings.items()},
         "actuators": {name: round(float(CACHE.last[name]), 4)
                       for name in ACTUATORS},
     }
@@ -485,16 +563,20 @@ def recommend() -> dict:
 
 @app.post("/apply")
 def apply_endpoint(body: ApplyBody | None = None) -> dict:
+    started = time.perf_counter()
     _require_rec()
     rec = CACHE.rec
     baseline = rec.baseline or {}
     baseline_action = {k: float(v) for k, v in baseline.get("action", {}).items()}
     baseline_pred = baseline.get("predicted_risk")
     baseline_cost = float(baseline.get("cost", 0.0))
-    baseline_p95 = CACHE.baseline_p95
-    baseline_certified = (bool(baseline_p95 <= TAU)
-                          if baseline_p95 is not None else None)
+    baseline_p95 = baseline.get("predicted_risk_p95")
+    baseline_forecast = (bool(baseline_p95 <= TAU)
+                         if baseline_p95 is not None else None)
     baseline_support = _support_json(baseline_action)
+
+    def elapsed_ms() -> float:
+        return round((time.perf_counter() - started) * 1000.0, 1)
 
     # Honesty guard: nothing was certified, so no intervention is applied.
     if rec.status != "RECOMMEND":
@@ -503,12 +585,18 @@ def apply_endpoint(body: ApplyBody | None = None) -> dict:
             "baseline_action": baseline_action,
             "predicted_risk": None,
             "predicted_risk_p95": None,
-            "certified": None,
+            "certified": bool(rec.certified),
+            "p_upper": (round(float(rec.p_upper), 6)
+                        if rec.p_upper is not None else None),
+            "n": int(rec.n),
+            "delta": float(rec.delta),
+            "m": int(rec.m),
+            "k_a": int(rec.k_a) if rec.k_a is not None else None,
             "realised_risk": None,
             "baseline_predicted_risk": baseline_pred,
             "baseline_predicted_risk_p95": (round(float(baseline_p95), 6)
                                             if baseline_p95 is not None else None),
-            "baseline_certified": baseline_certified,
+            "baseline_forecast_clears_tau": baseline_forecast,
             "baseline_realised_risk": None,
             "baseline_support": baseline_support["support"],
             "baseline_within_support": baseline_support["within_support"],
@@ -521,11 +609,13 @@ def apply_endpoint(body: ApplyBody | None = None) -> dict:
             "horizon_steps": HORIZON,
             "tau": TAU,
             "within_ceiling": None,
+            "elapsed_ms": elapsed_ms(),
             "reason": f"no recommendation: status {rec.status}",
         }
 
     # The oracle is read only here. The import is local so the boundary is
-    # visible: startup builds the trace, this endpoint steps clones of it.
+    # visible: startup builds the trace and certifies against clones; this
+    # endpoint steps another pair of clones.
     from sim.plant import Plant
 
     if not isinstance(CACHE.plant, Plant):
@@ -542,7 +632,22 @@ def apply_endpoint(body: ApplyBody | None = None) -> dict:
         _checked(name, float(value))
     baseline_action = _pinned(baseline_action)
 
-    mean, (_, p95) = ensemble(CACHE.model, CACHE.last, action, HORIZON)
+    # The cached certificate belongs to the recommended action. A custom
+    # what-if is measured and realised here, but it is not certified.
+    matches = bool(rec.action) and all(
+        abs(float(action[name]) - float(rec.action[name])) <= 1e-9
+        for name in ACTUATORS)
+    certified = bool(rec.certified and matches)
+    p_upper = rec.p_upper if matches else None
+    k_a = rec.k_a if matches else None
+
+    # The recommended action's forecast was computed once at startup; do not
+    # repeat a 200-member ensemble on the apply path. A custom action still
+    # gets its own forecast, clearly marked as uncertified.
+    if matches:
+        mean, p95 = float(rec.predicted_risk), float(rec.predicted_risk_p95)
+    else:
+        mean, (_, p95) = ensemble(CACHE.model, CACHE.last, action, HORIZON)
 
     def realised(act: dict[str, float]) -> float:
         clone = copy.deepcopy(CACHE.plant)
@@ -558,9 +663,16 @@ def apply_endpoint(body: ApplyBody | None = None) -> dict:
         "action": {k: round(float(v), 6) for k, v in action.items()},
         "baseline_action": {k: round(float(v), 6)
                             for k, v in baseline_action.items()},
+        # Forecast diagnostics for the applied action.
         "predicted_risk": round(float(mean), 6),
         "predicted_risk_p95": round(float(p95), 6),
-        "certified": bool(p95 <= TAU),
+        "certified": certified,
+        "p_upper": (round(float(p_upper), 6)
+                    if p_upper is not None else None),
+        "n": int(rec.n),
+        "delta": float(rec.delta),
+        "m": int(rec.m),
+        "k_a": k_a,
         "realised_risk": round(causal_realised, 6),
         "support": support["support"],
         "within_support": support["within_support"],
@@ -569,7 +681,7 @@ def apply_endpoint(body: ApplyBody | None = None) -> dict:
                                     if baseline_pred is not None else None),
         "baseline_predicted_risk_p95": (round(float(baseline_p95), 6)
                                         if baseline_p95 is not None else None),
-        "baseline_certified": baseline_certified,
+        "baseline_forecast_clears_tau": baseline_forecast,
         "baseline_realised_risk": round(baseline_realised, 6),
         "baseline_support": baseline_support["support"],
         "baseline_within_support": baseline_support["within_support"],
@@ -583,7 +695,9 @@ def apply_endpoint(body: ApplyBody | None = None) -> dict:
         "horizon_steps": HORIZON,
         "tau": TAU,
         "within_ceiling": causal_realised <= TAU,
-        "reason": None,
+        "elapsed_ms": elapsed_ms(),
+        "reason": (None if matches
+                   else "applied action is not the certified recommendation"),
     }
 
 

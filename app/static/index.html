@@ -212,6 +212,7 @@
   .stat b{font-family:var(--mono);font-size:clamp(11px,1.4vw,16px);font-weight:500;color:var(--ink);
     white-space:nowrap;font-variant-numeric:tabular-nums}
   .stat b.ok{color:var(--green)}
+  .stat b.warn{color:var(--amber)}
   .baseline{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:baseline;
     padding-left:8px;border-left:2px solid #4b342a;min-width:0}
   .blabel{grid-column:1/-1;display:flex;align-items:baseline;gap:5px;
@@ -418,16 +419,16 @@
       <section class="panel rec" id="recpanel" aria-labelledby="recstatus">
         <div class="rechead">
           <span class="badge idle" id="recstatus">—</span>
-          <span class="hint" id="rechint">causal · k = 1 · p95 acceptance</span>
+          <span class="hint" id="rechint">causal · k = 1 · twin-certified</span>
         </div>
         <div class="actionline" id="recaction">Waiting for the cached search…</div>
         <div class="recstats">
-          <div class="stat"><span>predicted</span><b id="recmean">—</b></div>
-          <div class="stat"><span>p95</span><b id="recp95">—</b></div>
-          <div class="stat"><span title="P(risk ≤ τ) under the fitted model — not an empirical success rate">model confidence</span><b id="recconf">—</b></div>
+          <div class="stat"><span title="Model ensemble mean — a forecast, not a certificate">forecast mean</span><b id="recmean">—</b></div>
+          <div class="stat"><span title="Model ensemble 95th percentile — a forecast, not a certificate">forecast p95</span><b id="recp95">—</b></div>
+          <div class="stat"><span title="Clopper–Pearson upper bound on P(risk > τ) from n twin rollouts, Holm across m screened actions">p_upper</span><b id="recpupper">—</b></div>
           <div class="stat"><span>cost</span><b id="reccost">—</b></div>
         </div>
-        <div class="confnote">P(risk ≤ τ) under the fitted model — not an empirical success rate</div>
+        <div class="confnote" id="certnote">p_upper is the certificate · forecast columns are model diagnostics</div>
         <div class="baseline">
           <div class="blabel">Correlation-only baseline
             <em>same grid · regresses risk on everything</em>
@@ -701,16 +702,17 @@
     $("#hline").textContent =
       `${noAction ? "hold the setpoints" : heroAction(rec.action, state.actuators)} · ` +
       money(noAction ? 0 : rec.cost);
-    const certified = rec.certified != null ? rec.certified : p95 <= tau;
-    cert.innerHTML = `${pct(mean)} predicted · ${pct(p95)} p95 · ` +
-      (certified
-        ? `<span class="ok">certified ≤ ${(tau*100).toFixed(0)}%</span>`
-        : `uncertified > ${(tau*100).toFixed(0)}%`);
-    $("#hnote").textContent = "fill = mean · tick = p95";
+    const certified = rec.certified === true;
+    const pu = rec.p_upper;
+    cert.innerHTML = `${pct(mean)} forecast · ${pct(p95)} p95 · ` +
+      (certified && pu != null
+        ? `<span class="ok">p_upper ${pct(pu)} ≤ α</span>`
+        : `abstained`);
+    $("#hnote").textContent = "fill = forecast mean · tick = forecast p95";
     fill.style.width = `${Math.min(100, Math.max(0, mean / tau * 100))}%`;
     tick.style.display = "";
     tick.style.left = `${Math.min(100, Math.max(0, p95 / tau * 100))}%`;
-    tick.title = `p95 ${pct(p95)}`;
+    tick.title = `forecast p95 ${pct(p95)}`;
   }
 
   // ---------- graph ----------
@@ -1000,10 +1002,13 @@
         '<span class="spinner"></span>' +
         (n ? `Searching ${num(n)} setpoints on the learned model…`
            : "Searching the intervention grid on the learned model…");
-      for (const id of ["recmean", "recp95", "recconf", "reccost"]) {
+      for (const id of ["recmean", "recp95", "recpupper", "reccost"]) {
         $("#" + id).textContent = "—";
       }
       $("#recp95").className = "";
+      $("#recpupper").className = "";
+      $("#certnote").textContent =
+        "p_upper is the certificate · forecast columns are model diagnostics";
       $("#baction").textContent = "Waiting for the model.";
       $("#brisk").textContent = "—";
       $("#brisk").className = "";
@@ -1024,15 +1029,15 @@
     badge.className = "badge " + rec.status.toLowerCase();
     panel.classList.toggle("hot", rec.status === "RECOMMEND");
     $("#rechint").textContent =
-      `causal · k = 1 · ${num(rec.candidates)} candidates · τ ${Number(rec.tau).toFixed(2)}`;
+      `causal · k = 1 · ${num(rec.screened)} screened · τ ${Number(rec.tau).toFixed(2)}`;
 
     const base = S.state ? S.state.actuators : null;
     const act = rec.action && Object.keys(rec.action).length ? rec.action : null;
     let line;
     if (rec.status === "ABSTAIN") {
-      line = "No admissible intervention. <span class='muted'>Nothing on the grid clears τ at 95% confidence.</span>";
+      line = "No admissible intervention. <span class='muted'>Nothing on the grid is certified by the twin.</span>";
     } else if (rec.status === "NO_ACTION_REQUIRED") {
-      line = "Hold the current setpoints. <span class='muted'>They already clear τ.</span>";
+      line = "Hold the current setpoints. <span class='muted'>The twin certifies holding.</span>";
     } else {
       const parts = actuatorParts(act, base);
       line = esc(parts.moved || "No actuator change.");
@@ -1041,12 +1046,19 @@
     $("#recaction").innerHTML = line;
 
     $("#recmean").innerHTML = riskHTML(rec.predicted_risk, rec);
-    const p95 = $("#recp95");
-    const clears = rec.predicted_risk_p95 <= rec.tau;
-    p95.innerHTML = riskHTML(rec.predicted_risk_p95, rec) + (clears ? " ✓" : "");
-    p95.className = clears ? "ok" : "";
-    $("#recconf").textContent = pct(rec.confidence);
+    $("#recp95").innerHTML = riskHTML(rec.predicted_risk_p95, rec);
+    $("#recp95").className = "";
+    const pu = rec.p_upper;
+    $("#recpupper").textContent = pu != null ? pct(pu) : "—";
+    $("#recpupper").className = pu == null ? "" : (rec.certified ? "ok" : "warn");
     $("#reccost").textContent = money(rec.cost);
+
+    const a = Number(rec.alpha ?? 0.05);
+    const dd = Number(rec.delta ?? 0.05);
+    $("#certnote").textContent = pu != null
+      ? `p_upper ${pct(pu)} vs α ${(a*100).toFixed(0)}% · n ${num(rec.n)} · ` +
+        `k_a ${num(rec.k_a)} · δ ${dd} · Holm m ${num(rec.m)}`
+      : `no screened action · α ${(a*100).toFixed(0)}% · δ ${dd} · n ${num(rec.n)}`;
 
     const b = rec.baseline || {};
     const bAction = b.action && Object.keys(b.action).length ? b.action : null;
@@ -1060,31 +1072,31 @@
     const bp95 = b.predicted_risk_p95;
     $("#bp95").innerHTML = bp95 != null ? riskHTML(bp95, b) : "—";
     $("#bp95").className = bp95 != null && bp95 > rec.tau ? "bad" : "";
-    const bCert = b.certified != null ? b.certified
-                : (bp95 != null ? bp95 <= rec.tau : null);
-    $("#bmark").textContent = bCert == null ? "—" : (bCert ? "certified" : "uncertified");
-    $("#bmark").className = "umark" + (bCert ? " ok" : "");
+    const bForecast = b.forecast_clears_tau != null
+      ? b.forecast_clears_tau : (bp95 != null ? bp95 <= rec.tau : null);
+    $("#bmark").textContent = bForecast == null ? "—"
+      : (bForecast ? "forecast ≤ τ" : "forecast > τ");
+    $("#bmark").className = "umark" + (bForecast ? " ok" : "");
     $("#bcost").textContent = b.cost != null ? money(b.cost) : "—";
 
     const note = $("#recnote");
-    if (rec.status === "RECOMMEND") {
-      note.innerHTML = rec.predicted_risk_p95 <= rec.tau
-        ? `<span class="ok">p95 ${pct(rec.predicted_risk_p95)} clears τ ${Number(rec.tau).toFixed(2)}</span>` +
-          `<span>mean ${pct(rec.predicted_risk)} · P(risk ≤ τ) ${pct(rec.confidence)}</span>`
-        : `<span class="warn">p95 above τ</span><span>the ensemble does not certify this move</span>`;
-    } else if (rec.status === "ABSTAIN") {
-      note.innerHTML = `<span class="warn">abstains rather than certify</span>` +
-        `<span>best achievable p95 ${pct(rec.predicted_risk_p95)}</span>`;
+    if (rec.status === "RECOMMEND" || rec.status === "NO_ACTION_REQUIRED") {
+      note.innerHTML = `<span class="ok">twin-certified: p_upper ${pct(pu)} ≤ α</span>` +
+        `<span>n ${num(rec.n)} · k_a ${num(rec.k_a)} · Holm m ${num(rec.m)}</span>`;
     } else {
-      note.innerHTML = `<span class="ok">no move needed</span><span>cost ₹0 · risk already under τ</span>`;
+      note.innerHTML = pu != null
+        ? `<span class="warn">abstains rather than certify</span>` +
+          `<span>best p_upper ${pct(pu)} > α ${(a*100).toFixed(0)}%</span>`
+        : `<span class="warn">abstains rather than certify</span>` +
+          `<span>no screened action</span>`;
     }
 
     const ratio = $("#recratio");
     if (b.cost > 0 && rec.cost > 0) {
       const cheaper = (b.cost / rec.cost).toFixed(1);
-      ratio.textContent = bCert === false
-        ? `baseline costs ${cheaper}× more · uncertified at p95`
-        : `baseline costs ${cheaper}× more · ${bCert ? "certified" : "uncertified"}`;
+      ratio.textContent = bForecast === null
+        ? `baseline costs ${cheaper}× more`
+        : `baseline costs ${cheaper}× more · forecast ${bForecast ? "≤" : ">"} τ`;
     } else {
       ratio.textContent = "";
     }
@@ -1289,18 +1301,18 @@
       $("#abp95").innerHTML = res.baseline_predicted_risk_p95 != null
         ? riskHTML(res.baseline_predicted_risk_p95, bSup) : "—";
       const acert = $("#acert");
-      acert.innerHTML = res.predicted_risk_p95 != null
-        ? `p95 ${riskHTML(res.predicted_risk_p95, res)} · ` +
-          `${res.certified ? "CERTIFIED" : "UNCERTIFIED"}` +
+      acert.innerHTML = res.p_upper != null
+        ? `p_upper ${pct(res.p_upper)} · ${res.certified ? "CERTIFIED" : "NOT CERTIFIED"}` +
+          ` · n ${num(res.n)}` +
           `${extrapolated(res) ? " · extrapolated" : ""}`
-        : "—";
+        : (res.certified ? "CERTIFIED" : "NOT CERTIFIED");
       acert.className = res.certified ? "ok" : "warn";
       const abcert = $("#abcert");
-      abcert.textContent = res.baseline_certified != null
-        ? `${res.baseline_certified ? "CERTIFIED" : "UNCERTIFIED"}` +
+      abcert.textContent = res.baseline_predicted_risk_p95 != null
+        ? `forecast p95 ${pct(res.baseline_predicted_risk_p95)} · model diagnostic` +
           `${extrapolated(bSup) ? " · extrapolated" : ""}`
         : "—";
-      abcert.className = res.baseline_certified ? "ok" : "warn";
+      abcert.className = res.baseline_forecast_clears_tau ? "ok" : "warn";
       $("#aratio").textContent = res.cost_ratio != null
         ? `${res.cost_ratio.toFixed(1)}×` : "—";
       const flag = $("#aflag");
@@ -1313,11 +1325,12 @@
         && res.baseline_realised_risk < res.realised_risk;
       $("#ameta").textContent =
         `oracle clones · ${num(res.horizon_steps)} steps · ` +
+        `${res.elapsed_ms != null ? res.elapsed_ms + " ms · " : ""}` +
         (baseWins
           ? (res.baseline_within_support === false
-            ? "baseline wins on realised risk; its action lies outside the fitted range, so its own risk cannot be certified"
-            : "baseline wins on realised risk, but was uncertified at p95")
-          : "causal certified at p95 and within τ");
+            ? "baseline wins on realised risk; its action lies outside the fitted range and its p95 is a forecast, not a certificate"
+            : "baseline wins on realised risk; its p95 is a forecast, not a certificate")
+          : "causal certificate p_upper ≤ α; realised within τ");
       again.hidden = false;
       again.textContent = "again";
       noteOk("apply");

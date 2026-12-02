@@ -17,6 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api import CACHE, COUNTDOWN_STEPS, HORIZON, app
+from core.optimize import ALPHA, FWER, N_ROLLOUTS
 
 ROOT = Path(__file__).resolve().parents[1]
 API_SRC = (ROOT / "app" / "api.py").read_text(encoding="utf-8")
@@ -161,7 +162,20 @@ def test_recommend_uses_fitted_rows(client):
     assert rec["status"] == "RECOMMEND"
     assert rec["predicted_risk_p95"] <= rec["tau"]
     assert rec["certified"] is True
-    assert rec["confidence"] > 0.9
+    assert "confidence" not in rec
+    assert rec["p_upper"] <= ALPHA
+    assert rec["n"] == N_ROLLOUTS
+    assert rec["delta"] == FWER
+    assert rec["m"] == len(rec["certificates"]) >= 1
+    assert 0 <= rec["k_a"] <= rec["n"]
+    for cert in rec["certificates"]:
+        assert {"p_upper", "n", "delta", "m", "k_a", "action",
+                "predicted_risk", "predicted_risk_p95", "certified",
+                "rank", "level"} <= set(cert)
+        assert cert["n"] == N_ROLLOUTS
+        assert cert["delta"] == FWER
+        assert cert["m"] == rec["m"]
+        assert 0.0 <= cert["p_upper"] <= 1.0
     assert rec["action"]
     assert rec["candidates"] == 31
 
@@ -183,7 +197,9 @@ def test_recommend_uses_fitted_rows(client):
     assert baseline["predicted_risk"] < rec["predicted_risk"]
     assert baseline["cost"] > rec["cost"]
     assert baseline["predicted_risk_p95"] <= rec["tau"]
-    assert baseline["certified"] is True
+    # A p95 clearing tau is a forecast; the twin certified the causal action.
+    assert baseline["forecast_clears_tau"] is True
+    assert "certified" not in baseline
 
 
 def test_recommendation_reports_support(client):
@@ -278,6 +294,11 @@ def test_apply_returns_both_realised_risks(client):
         rec["predicted_risk"], abs=1e-5)
     assert applied["predicted_risk_p95"] == pytest.approx(
         rec["predicted_risk_p95"], abs=1e-5)
+    assert applied["p_upper"] == pytest.approx(rec["p_upper"], abs=1e-6)
+    assert applied["n"] == N_ROLLOUTS
+    assert applied["k_a"] == rec["k_a"]
+    assert applied["m"] == rec["m"]
+    assert applied["elapsed_ms"] >= 0.0
     assert applied["baseline_predicted_risk"] == pytest.approx(
         rec["baseline"]["predicted_risk"], abs=1e-5)
     assert applied["baseline_predicted_risk_p95"] == pytest.approx(
@@ -304,8 +325,9 @@ def test_apply_returns_both_realised_risks(client):
     # prediction was clipped to the 64.75 edge and it looked uncertified.)
     assert applied["predicted_risk_p95"] <= applied["tau"]
     assert applied["certified"] is True
+    assert applied["p_upper"] <= ALPHA
     assert applied["baseline_predicted_risk_p95"] <= applied["tau"]
-    assert applied["baseline_certified"] is True
+    assert applied["baseline_forecast_clears_tau"] is True
     assert applied["baseline_cost"] > applied["cost"]
     assert applied["baseline_realised_risk"] < applied["realised_risk"]
 
@@ -332,12 +354,13 @@ def test_apply_abstain_guard(client):
         payload = response.json()
         assert payload["realised_risk"] is None
         assert payload["baseline_realised_risk"] is None
-        assert payload["certified"] is None
+        assert payload["certified"] is False
         assert payload["within_ceiling"] is None
         # The forced abstention is the causal status only: at full support the
-        # correlation-only baseline is itself certified.
+        # correlation-only baseline's forecast p95 clears tau, but that is not
+        # a twin certificate.
         assert payload["baseline_predicted_risk_p95"] <= payload["tau"]
-        assert payload["baseline_certified"] is True
+        assert payload["baseline_forecast_clears_tau"] is True
         assert "ABSTAIN" in payload["reason"]
     finally:
         CACHE.rec.status = original
@@ -376,10 +399,54 @@ def _endpoint_source(name: str) -> str:
 def test_api_does_not_import_sim_outside_apply():
     # The oracle import is textual and counted: startup builds the demo trace
     # via `from sim import plant`, while the only `sim.plant` literal is the
-    # request-time guard inside /apply. No other endpoint can reach it.
+    # request-time guard inside /apply. Startup also certifies against deep
+    # copies of the cached plant without a second import.
     apply_src = _endpoint_source("apply_endpoint")
     assert API_SRC.count("sim.plant") == apply_src.count("sim.plant") == 1
     for name in ("state", "graph", "whatif", "recommend"):
         body = _endpoint_source(name)
         assert "sim.plant" not in body
         assert "simulate(" not in body
+
+
+def test_recommend_payload_has_no_confidence(client):
+    rec = client.post("/recommend", json={}).json()
+    assert "confidence" not in rec
+    assert "model confidence" not in (ROOT / "app" / "static" / "index.html").read_text(
+        encoding="utf-8")
+    assert "rec.confidence" not in (ROOT / "app" / "static" / "index.html").read_text(
+        encoding="utf-8")
+
+
+def test_startup_reports_certification_timings(client):
+    state = client.get("/state").json()
+    assert state["certification_n"] == N_ROLLOUTS
+    assert state["certification_seconds"] > 0.0
+    for key in ("build_s", "fit_s", "certification_s", "warm_s"):
+        assert key in state["timings"]
+        assert state["timings"][key] >= 0.0
+
+
+def test_recommend_is_cached_and_fast(client):
+    durations = []
+    for _ in range(5):
+        started = time.perf_counter()
+        response = client.post("/recommend", json={})
+        durations.append(time.perf_counter() - started)
+        assert response.status_code == 200
+    median = sorted(durations)[len(durations) // 2]
+    assert median < 0.050, f"cached /recommend took {median * 1000:.1f} ms"
+
+
+def test_apply_is_responsive(client):
+    rec = client.post("/recommend", json={}).json()
+    assert client.post("/apply", json={"action": rec["action"]}).status_code == 200
+    durations = []
+    for _ in range(5):
+        started = time.perf_counter()
+        response = client.post("/apply", json={"action": rec["action"]})
+        durations.append(time.perf_counter() - started)
+        assert response.status_code == 200
+        assert response.json()["certified"] is True
+    median = sorted(durations)[len(durations) // 2]
+    assert median < 0.200, f"/apply took {median * 1000:.0f} ms"
