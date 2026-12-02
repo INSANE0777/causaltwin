@@ -1,6 +1,7 @@
 """Contract tests for the five endpoints.
 
-`app.api` builds the demo trace and PCMCI+ at import (~1 s), then warms the
+`conftest.py` points the precompute cache at a fresh path, so `app.api` takes
+the cold path: import builds the demo trace and PCMCI+ (~1 s), then warms the
 LPCMCI contrast, the fit, the model countdown and the intervention search in a
 daemon thread. The client fixture waits for that warm once for the module; every
 test then reads the cache. The whole file is deterministic because the traces,
