@@ -1,0 +1,105 @@
+{
+  "metrics": {
+    "root": {
+      "scrollW": 1280,
+      "clientW": 1280,
+      "scrollH": 6208
+    },
+    "hero": {
+      "x": 0,
+      "y": 76,
+      "w": 1280,
+      "h": 644,
+      "bottom": 720
+    },
+    "deck": {
+      "lines": 3,
+      "rect": {
+        "x": 956,
+        "y": 194,
+        "w": 244,
+        "h": 78,
+        "bottom": 272
+      },
+      "text": "26.2% risk now. 11.3% after a ₹10 valve move. 2.010% under 30%."
+    },
+    "vow": {
+      "textW": 1138.5,
+      "artW": 1120,
+      "over": 18.5
+    },
+    "table": {
+      "x": 64,
+      "y": 4475.6,
+      "w": 860,
+      "h": 901,
+      "bottom": 5376.6
+    },
+    "ghost": "valve 65",
+    "placeholder": "valve 65",
+    "has": {
+      "wordmark": true,
+      "claim": true,
+      "certificate": true,
+      "tally": true,
+      "handsBack": true,
+      "checks": true,
+      "claimed": true,
+      "footerMark": true,
+      "email": true
+    }
+  },
+  "screens": {
+    "viewport": {
+      "path": "design/causaltwin/shots/qa-1280x720.png",
+      "sha": "8a9b61a31e1815cd8f18819a917330b8157154a1cc0fb922a1fb2e7166d1a125",
+      "bytes": 56746
+    },
+    "full": {
+      "path": "design/causaltwin/shots/qa-full-1280.png",
+      "sha": "6100c63bd25c0d73ee3cf99e9e5fd29c6a918c4276d07add649a35db2e5d2dc0",
+      "bytes": 369190
+    }
+  },
+  "errors": [],
+  "externalRequests": [],
+  "requestCount": 1,
+  "offline": {
+    "scrollW": 1280,
+    "claim": "finds the cheapest change.",
+    "fonts": "loaded",
+    "errors": []
+  },
+  "entranceFrames": [
+    {
+      "at": 120,
+      "path": "design/causaltwin/shots/qa-entrance-120.png",
+      "sha": "83b217b94f8562f3d0398a002eb05babc30a67c94ab90de17fb3b34f049e84af",
+      "bytes": 12555
+    },
+    {
+      "at": 320,
+      "path": "design/causaltwin/shots/qa-entrance-320.png",
+      "sha": "02c13ba1990a62afdbbe285b6b790d3710927822d5407bf7978c8fa0471444ab",
+      "bytes": 49849
+    },
+    {
+      "at": 620,
+      "path": "design/causaltwin/shots/qa-entrance-620.png",
+      "sha": "c28532855a59a2ff216845baa3be3d0fd71640771b0d0ecca9a294b554602375",
+      "bytes": 56472
+    },
+    {
+      "at": 1050,
+      "path": "design/causaltwin/shots/qa-entrance-1050.png",
+      "sha": "8a9b61a31e1815cd8f18819a917330b8157154a1cc0fb922a1fb2e7166d1a125",
+      "bytes": 56746
+    }
+  ],
+  "entranceMotion": true,
+  "dom": {
+    "oldCount": 1331,
+    "newCount": 1331,
+    "diff": null
+  }
+}
