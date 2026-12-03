@@ -2,7 +2,7 @@
 
 The discovery transfer test (``tier2_causrca.py``) shows what our PCMCI+ recovers
 from causRCA data. This script scores the other half of the pipeline: given a
-fault run and a graph, does ``fault_rca.graph_root`` return the variable causRCA
+fault run and a graph, does the attribution rule return the variable causRCA
 labels as the cause?
 
 Protocol
@@ -21,34 +21,46 @@ runs, not only the discovery selection):
   window is 60 s immediately before onset; the post window is at most 60 s
   ending at diagnosis and never starts before onset. A 500 ms zero-order-hold
   grid is built with ``tier2_causrca._resample``.
-* two anomaly scores share one protocol and one gate, selected by ``--score``:
+* two anomaly scores share one protocol, selected by ``--score``:
   ``mean-shift`` (the default, ``fault_rca``'s) is each channel's mean shift in
   pre-fault standard deviations; ``type-aware`` classifies each channel by its
   own pre-fault values. More than two distinct values is continuous and keeps
   the mean-shift z. At most two is a flag: the occupancy rate of the non-normal
   level is compared between the two windows by Fisher's exact two-proportion
   test, and its two-sided p is converted to the equivalent normal z,
-  ``norm.isf(p / 2)``. A gate on that z is a gate on p, so a flag with a large
-  occupancy change can clear the same bar as an analog mean shift.
-* the gate is ``Z_MIN = 3.0`` from ``fault_rca``; it is not tuned here. In
-  ``type-aware`` mode it is stated once as the two-sided nominal level
-  ``ALPHA = 2 * norm.sf(3.0) = 0.0027`` and applied to all three subsystems.
-  The p-to-z conversion is exact (the p-value is Fisher's), not a normal
-  approximation of the two-proportion test.
-* ``graph_root`` is ``fault_rca``'s rule: keep the gated channels, reject any
-  with an anomalous ancestor, and among the remaining roots take the one whose
-  descendants carry the most anomaly, then its own |z|. In mean-shift mode many
-  binary channels have zero pre-fault variance, so a flip gives z = inf and
-  mass = inf; the type-aware mode replaces those ties with finite exact
-  evidence. Residual ties are broken by the number of anomalous descendants,
-  then the earlier first change, then the channel name. This only resolves
-  exact ties; it is not a re-ranking. First change for a flag is the first
-  sample at or after onset that leaves the pre-fault mode; for a continuous
-  channel it is the first sample beyond 3 pre-fault SDs.
-* top-3 is the same ordering truncated to three: gated roots first (by mass,
-  descendants, |z|, onset), then the remaining gated channels, then the
-  sub-gate channels by |z|. Top-1 is the rule's root, or nothing when the rule
-  has no root. The tail lets top-3 use all three slots, as causRCA's metric does.
+  ``norm.isf(p / 2)``. Both are evidence on one probability scale.
+* ``Z_MIN = 3.0`` from ``fault_rca`` is kept as the nominal level, but it is no
+  longer a gate on the output. MAP@k consumes ranks, so zeroing a channel below
+  the level throws away ordering information the metric can use. The only
+  abstention rule is: if no channel clears the nominal level, return nothing.
+  Every scorable channel otherwise participates in the ranking.
+* ranking, source convention. Each channel gets a continuous source score
+
+      min(z, CAP) - max(min(z[a], CAP) for a in ancestors(c))
+                  + sum(max(min(z[d], CAP) - Z_MIN, 0) for d in children(c))
+
+  The first term is its own evidence. The second demotes a channel whose
+  anomaly is explained by a stronger upstream channel: it subtracts the most
+  anomalous ancestor, which is the continuous form of "reject any with an
+  anomalous ancestor". The third promotes a channel whose immediate effects
+  carry anomaly, the continuous form of the root's descendant mass: a hinge
+  ``max(z - Z_MIN, 0)``, so a child at the level adds nothing and one above it
+  adds its excess, with no step. Children, not all reachable descendants, so a
+  chain is not counted once per hop. Ties fall to ``z``, then the earlier first
+  change, then name order.
+* ranking, manipulated-state convention. causRCA asks which variable was
+  *manipulated*; the source convention answers which *source* explains the
+  anomaly and can prefer an ancestor (the transition command, the clamp). The
+  manipulated-state convention keeps the same ranking but, when the highest
+  ranked channel is an anomalous graph root (a command with no modelled
+  driver) and has exactly one anomalous descendant that is not an Alarm
+  channel, moves that descendant to the front: the manipulation is at the
+  state, not at the command that drives it. Alarm channels are excluded
+  because they observe an effect; they are not states that can be manipulated.
+  Both conventions are reported for every graph and every score.
+* first change, used only as a tie-break: for a flag it is the first sample at
+  or after onset that leaves the pre-fault mode; for a continuous channel it is
+  the first sample beyond 3 pre-fault SDs.
 
 Graphs
 ------
@@ -66,14 +78,15 @@ Graphs
   the earlier first change rather than by name; name order would make the
   baseline pick whichever saturated alarm sorts first (see the report).
 
-A separate sensitivity check (always computed) uses a normal-approximation
-two-proportion z for flags over the whole episode (onset to diagnosis) and the
-same mean shift for continuous channels. It predates the specified type-aware
-mode and is kept only as a historical comparison; it is not the protocol.
-
-``type-aware`` is the protocol the type classification exists for. Its
-classification is per channel per run, from the pre-fault window only, and the
-per-subsystem counts are reported so the split is auditable.
+Uncertainty
+-----------
+The 100 runs are not independent: labels repeat across the runs of one
+experiment, and there are only 19 experiments (15 distinct label tuples).
+Confidence intervals therefore bootstrap over the 19 experiment clusters,
+resampling clusters within each subsystem so the 4/9/6 design is preserved.
+Each replicate contributes every run of every drawn experiment. The interval
+is percentile, 95%, for our MAP@3 minus the published MAP@3 in the same cell;
+it straddles zero exactly when the cell is a tie.
 
 Usage
 -----
@@ -104,7 +117,11 @@ import tier2_causrca as transfer  # noqa: E402
 
 WINDOW_S = 60.0
 Z_MIN = 3.0
-ALPHA = float(2 * norm.sf(Z_MIN))  # two-sided nominal level behind the z gate
+ALPHA = float(2 * norm.sf(Z_MIN))  # nominal level behind Z_MIN, for audit only
+CAP = 1e6              # arithmetic cap; keeps inf-inf finite in mean-shift mode
+BOOT_REPS = 10000
+BOOT_SEED = 0
+CONVENTIONS = ("source", "manipulated")
 SCORES = ("mean-shift", "type-aware")
 SUBSYSTEMS = (
     ("coolant", "exp_coolant", "coolant"),
@@ -291,29 +308,58 @@ def _occupancy(frame: pd.DataFrame, start: float, diag: float,
     return scores, onset
 
 
+def _source_value(name: str, scores: dict[str, float],
+                  ancestors: dict[str, set[str]],
+                  children: dict[str, set[str]]) -> float:
+    """Own anomaly, minus the best upstream explanation, plus immediate effects."""
+    z = min(scores[name], CAP)
+    upstream = max((min(scores[a], CAP) for a in ancestors[name] if a in scores),
+                   default=0.0)
+    downstream = sum(max(min(scores[d], CAP) - Z_MIN, 0.0)
+                     for d in children[name] if d in scores)
+    return z - upstream + downstream
+
+
+def _prefer_manipulated_state(ranked: list[str], scores: dict[str, float], edges,
+                              alarms: frozenset[str]) -> list[str]:
+    """Prefer the state driven by the top source, when that source is a command.
+
+    A command is a graph root: a channel with no modelled driver. A state has a
+    modelled driver, so moving one of its descendants above it would answer a
+    different question. Alarm channels are observations of an effect, not
+    states that can be manipulated.
+    """
+    top = ranked[0]
+    if scores[top] < Z_MIN:
+        return ranked
+    parents, children = _adjacency(edges)
+    if parents.get(top):
+        return ranked
+    states = [name for name in _reachable(top, children)
+              if name in scores and scores[name] >= Z_MIN and name not in alarms]
+    if len(states) != 1:
+        return ranked
+    state = states[0]
+    return [state] + [name for name in ranked if name != state]
+
+
 def _rank(scores: dict[str, float], onset: dict[str, float], edges,
-          z_min: float = Z_MIN) -> tuple[list[str], str | None]:
-    """The fault_rca rule, extended to a top-3 list. Returns (list, top-1)."""
-    anomalous = sorted(name for name, z in scores.items() if z >= z_min)
-    if not anomalous:
+          convention: str = "source",
+          alarms: frozenset[str] = frozenset()) -> tuple[list[str], str | None]:
+    """Continuous ranking; returns (full list, top-1). No gate, one abstention."""
+    if convention not in CONVENTIONS:
+        raise ValueError(f"unknown convention {convention!r}; choose from {CONVENTIONS}")
+    if not scores or max(scores.values()) < Z_MIN:
         return [], None
     parents, children = _adjacency(edges)
-    active = set(anomalous)
-    roots = [name for name in anomalous
-             if not (_reachable(name, parents) & active)]
-    mass = {name: sum(min(scores[d], 1e6)
-                      for d in _reachable(name, children) & active)
-            for name in anomalous}
-    count = {name: len(_reachable(name, children) & active)
-             for name in anomalous}
-    key = lambda name: (name in roots, mass[name], count[name],
-                        scores[name], -onset[name])
-    primary = sorted(anomalous, key=key, reverse=True)
-    tail = sorted((name for name in scores if name not in active),
-                  key=lambda name: (-scores[name], onset[name]))
-    if not roots:
-        return [], None
-    return primary + tail, max(roots, key=key)
+    ancestors = {name: _reachable(name, parents) for name in scores}
+    kids = {name: children.get(name, set()) for name in scores}
+    value = {name: _source_value(name, scores, ancestors, kids) for name in scores}
+    ranked = sorted(scores, key=lambda name: (-value[name], -scores[name],
+                                              onset[name]))
+    if convention == "manipulated":
+        ranked = _prefer_manipulated_state(ranked, scores, edges, alarms)
+    return ranked, ranked[0]
 
 
 def _baseline(scores: dict[str, float], onset: dict[str, float]) -> list[str]:
@@ -349,6 +395,59 @@ def _metric(rows: list[dict]) -> dict:
         "ap1": rate(lambda r: _apk(r["true"], r["pred"], 1)),
         "ap3": rate(lambda r: _apk(r["true"], r["pred"], 3)),
     }
+
+
+def _published_row(published: dict, method: str, n_by_key: dict[str, int]) -> dict:
+    """A published subsystem row plus its run-weighted pooled and macro means."""
+    values = dict(published[method])
+    total = sum(n_by_key.values())
+    values["pooled"] = sum(values[key] * n_by_key[key] for key in n_by_key) / total
+    values["macro"] = sum(values[key] for key in n_by_key) / len(n_by_key)
+    return values
+
+
+def _bootstrap(rows_by_key: dict[str, list[dict]],
+               reps: int = BOOT_REPS, seed: int = BOOT_SEED) -> dict:
+    """Stratified cluster bootstrap over experiments; 95% interval for MAP@3.
+
+    Labels repeat across the runs of one experiment, so the run is not the
+    sampling unit. Resampling the 19 experiments with replacement (stratified
+    by subsystem so the 4/9/6 design is preserved) keeps those correlations.
+    The interval is for our metric; subtract a fixed published value to get the
+    interval for the difference.
+    """
+    keys = [key for key, _, _ in SUBSYSTEMS]
+    groups = {key: sorted({row["group"] for row in rows_by_key[key]})
+              for key in keys}
+    rng = np.random.default_rng(seed)
+    draws: dict[str, list[float]] = {name: [] for name in (*keys, "pooled", "macro")}
+    for _ in range(reps):
+        aps: dict[str, float] = {}
+        sizes: dict[str, int] = {}
+        for key in keys:
+            options = groups[key]
+            picked = rng.integers(0, len(options), size=len(options))
+            sample = [row for index in picked for row in rows_by_key[key]
+                      if row["group"] == options[index]]
+            aps[key] = sum(row["ap3"] for row in sample) / len(sample)
+            sizes[key] = len(sample)
+        total = sum(sizes.values())
+        draws["pooled"].append(sum(aps[key] * sizes[key] for key in keys) / total)
+        draws["macro"].append(sum(aps[key] for key in keys) / len(keys))
+        for key in keys:
+            draws[key].append(aps[key])
+    out = {}
+    for name, values in draws.items():
+        low, high = np.percentile(values, [2.5, 97.5])
+        out[name] = {"lo": float(low), "hi": float(high)}
+    return out
+
+
+def _difference(interval: dict, value: float) -> dict:
+    """Turn an interval for our metric into one for ours - a fixed value."""
+    low = interval["lo"] - value
+    high = interval["hi"] - value
+    return {"lo": low, "hi": high, "tie": bool(low <= 0.0 <= high)}
 
 
 def _preonset_frames(clone: Path, group: str, nodes: set[str]) -> list[pd.DataFrame]:
@@ -428,12 +527,27 @@ def _self_check() -> None:
     edges = {("a", "b"), ("b", "c")}
     ranked, top = _rank(scores, onset, edges)
     assert top == "a" and ranked[0] == "a"
+    assert len(ranked) == len(scores)  # no channel is gated out
     only = {"a": 0.0, "b": 0.0, "c": 6.0}
     ranked, top = _rank(only, onset, edges)
     assert top == "c" and ranked[0] == "c"
+    assert _rank({"a": 0.0, "b": 1.0}, onset, edges)[0] == []  # abstain
+    # A sub-threshold source still enters the ranking and can precede its
+    # stronger child, because the child's anomaly is explained by the parent.
+    weak = {"a": 2.5, "b": 4.0}
+    ranked, top = _rank(weak, {name: 0.0 for name in weak}, {("a", "b")})
+    assert top == "a" and ranked == ["a", "b"]
+    # Manipulated-state: only when the source has exactly one non-alarm state.
+    pair = {"a": 5.0, "b": 6.0}
+    ranked, top = _rank(pair, {name: 0.0 for name in pair}, {("a", "b")},
+                        "manipulated")
+    assert top == "b" and ranked == ["b", "a"]
+    ranked, top = _rank(pair, {name: 0.0 for name in pair}, {("a", "b")},
+                        "manipulated", frozenset({"b"}))
+    assert top == "a"
     assert abs(_apk({"a", "b"}, ["a", "x", "b"], 3) - (1 + 2 / 3) / 2) < 1e-12
 
-    # Type classification and the shared gate, on a 120 s synthetic episode.
+    # Type classification and the nominal level, on a 120 s synthetic episode.
     index = np.arange(0.0, 120.0, 0.5)
     base = np.tile([0.0, 0.1, 0.2, 0.3], 60)  # 4 distinct: continuous
     frame = pd.DataFrame({
@@ -453,7 +567,8 @@ def _self_check() -> None:
 
 
 def run(clone: Path, with_sensitivity: bool = True,
-        score: str = "mean-shift") -> dict:
+        score: str = "mean-shift", with_bootstrap: bool = True,
+        bootstrap_reps: int = BOOT_REPS) -> dict:
     _self_check()
     if score not in SCORES:
         raise ValueError(f"unknown score {score!r}; choose from {SCORES}")
@@ -462,6 +577,7 @@ def run(clone: Path, with_sensitivity: bool = True,
     selector = transfer._selector(clone)
     result: dict = {"score": score, "subsystems": {},
                     "published": _published(clone)}
+    methods = ("expert", "normal", "all", "baseline")
 
     for key, group, _ in SUBSYSTEMS:
         config = configs[key]
@@ -477,11 +593,12 @@ def run(clone: Path, with_sensitivity: bool = True,
         graphs = {"expert": expert_edges, "normal": normal_graph,
                   "all": all_graph}
 
-        rows: dict[str, list[dict]] = {method: []
-                                       for method in ("expert", "normal",
-                                                      "all", "baseline")}
+        rows: dict[str, list[dict]] = {method: [] for method in methods}
+        state_rows: dict[str, list[dict]] = {method: []
+                                             for method in methods
+                                             if method != "baseline"}
         sensitivity: dict[str, list[dict]] = {method: []
-                                              for method in rows}
+                                              for method in methods}
         name_rows: list[dict] = []
         label_sizes: dict[int, int] = {}
         label_low = label_absent = label_total = 0
@@ -493,11 +610,14 @@ def run(clone: Path, with_sensitivity: bool = True,
             description = json.loads(
                 (exp / f"{exp.name}_description.json").read_text(encoding="utf-8"))
             labels = tuple(description["manipulatedVars"])
+            cluster = f"{key}/{exp.name}"
             for run_dir in sorted(exp.glob("run_*")):
                 label_sizes[len(labels)] = label_sizes.get(len(labels), 0) + 1
                 causes = json.loads(
                     (run_dir / "causes.json").read_text(encoding="utf-8"))
                 raw = pd.read_csv(next(run_dir.glob("*.csv")))
+                alarms = (frozenset(raw.loc[raw["type"] == "Alarm", "node"])
+                          if "type" in raw.columns else frozenset())
                 frame = transfer._resample(raw)
                 frame = frame[[name for name in frame.columns if name in nodes]]
                 scores, onset, kinds = _score(
@@ -512,6 +632,7 @@ def run(clone: Path, with_sensitivity: bool = True,
                         label_absent += 1
                     elif scores[name] < Z_MIN:
                         label_low += 1
+                run_id = f"{exp.name}/{run_dir.name}"
                 for method in rows:
                     edges = graphs.get(method, set())
                     if method == "baseline":
@@ -519,10 +640,20 @@ def run(clone: Path, with_sensitivity: bool = True,
                     else:
                         prediction, _ = _rank(scores, onset, edges)
                     rows[method].append(
-                        {"run": f"{exp.name}/{run_dir.name}",
-                         "true": set(labels), "pred": prediction})
+                        {"run": run_id, "group": cluster, "true": set(labels),
+                         "pred": prediction,
+                         "ap1": _apk(set(labels), prediction, 1),
+                         "ap3": _apk(set(labels), prediction, 3)})
+                    if method == "baseline":
+                        continue
+                    state, _ = _rank(scores, onset, edges, "manipulated", alarms)
+                    state_rows[method].append(
+                        {"run": run_id, "group": cluster, "true": set(labels),
+                         "pred": state,
+                         "ap1": _apk(set(labels), state, 1),
+                         "ap3": _apk(set(labels), state, 3)})
                 name_rows.append(
-                    {"run": f"{exp.name}/{run_dir.name}", "true": set(labels),
+                    {"run": run_id, "true": set(labels),
                      "pred": sorted(scores, key=lambda name: -scores[name])})
 
                 if with_sensitivity:
@@ -536,8 +667,10 @@ def run(clone: Path, with_sensitivity: bool = True,
                         else:
                             prediction, _ = _rank(occ, occ_onset, edges)
                         sensitivity[method].append(
-                            {"run": f"{exp.name}/{run_dir.name}",
-                             "true": set(labels), "pred": prediction})
+                            {"run": run_id, "group": cluster,
+                             "true": set(labels), "pred": prediction,
+                             "ap1": _apk(set(labels), prediction, 1),
+                             "ap3": _apk(set(labels), prediction, 3)})
 
         entry = {
             "nodes": len(nodes),
@@ -556,37 +689,87 @@ def run(clone: Path, with_sensitivity: bool = True,
             "cells": sum(len(run["pred"]) for run in rows["baseline"]),
             "metrics": {method: _metric(run_rows)
                         for method, run_rows in rows.items()},
+            "metrics_state": {method: _metric(run_rows)
+                              for method, run_rows in state_rows.items()},
             "metrics_single": {
                 method: _metric([r for r in run_rows if len(r["true"]) == 1])
                 for method, run_rows in rows.items()},
+            "metrics_single_state": {
+                method: _metric([r for r in run_rows if len(r["true"]) == 1])
+                for method, run_rows in state_rows.items()},
             "baseline_name": _metric(name_rows),
             "sensitivity": {method: _metric(run_rows)
                             for method, run_rows in sensitivity.items()},
             "sensitivity_runs": sensitivity,
             "runs": rows,
+            "runs_state": state_rows,
         }
         result["subsystems"][key] = entry
 
-    pooled: dict[str, dict] = {}
-    for method in ("expert", "normal", "all", "baseline"):
-        all_rows = [row for key, _, _ in SUBSYSTEMS
-                    for row in result["subsystems"][key]["runs"][method]]
-        pooled[method] = _metric(all_rows)
-    result["pooled"] = pooled
+    def pooled_rows(field: str, method: str, single: bool = False) -> list[dict]:
+        return [row for key, _, _ in SUBSYSTEMS
+                for row in result["subsystems"][key][field][method]
+                if not single or len(row["true"]) == 1]
+
+    result["pooled"] = {method: _metric(pooled_rows("runs", method))
+                        for method in methods}
+    result["pooled_state"] = {
+        method: _metric(pooled_rows("runs_state", method))
+        for method in methods if method != "baseline"}
     result["pooled_single"] = {
-        method: _metric([row for key, _, _ in SUBSYSTEMS
-                         for row in result["subsystems"][key]["runs"][method]
-                         if len(row["true"]) == 1])
-        for method in pooled}
+        method: _metric(pooled_rows("runs", method, True))
+        for method in methods}
+    result["pooled_single_state"] = {
+        method: _metric(pooled_rows("runs_state", method, True))
+        for method in methods if method != "baseline"}
     result["pooled_sensitivity"] = {
-        method: _metric([row for key, _, _ in SUBSYSTEMS
-                         for row in result["subsystems"][key]["sensitivity_runs"][method]])
-        for method in pooled}
+        method: _metric(pooled_rows("sensitivity_runs", method))
+        for method in methods}
     result["baseline_name"] = {
         key: result["subsystems"][key]["baseline_name"] for key, _, _ in SUBSYSTEMS}
     worst = _pick_worst(result["subsystems"])
     result["worst"] = worst
     result["worst_confusion"] = result["subsystems"][worst]["runs"]["expert"]
+
+    published = result["published"]
+    n_by_key = {key: len(result["subsystems"][key]["runs"]["expert"])
+                for key, _, _ in SUBSYSTEMS}
+    result["published_rows"] = {
+        name: _published_row(published, name, n_by_key) for name in published}
+    matrix = {
+        "expert_source": ("runs", "expert"),
+        "expert_manipulated": ("runs_state", "expert"),
+        "normal_source": ("runs", "normal"),
+        "normal_manipulated": ("runs_state", "normal"),
+        "all_source": ("runs", "all"),
+        "all_manipulated": ("runs_state", "all"),
+    }
+    result["matrix"] = {
+        name: _metric(pooled_rows(field, method))
+        for name, (field, method) in matrix.items()}
+    result["matrix_cells"] = {}
+    for name, (field, method) in matrix.items():
+        cells = {key: _metric(result["subsystems"][key][field][method])["ap3"]
+                 for key, _, _ in SUBSYSTEMS}
+        pool = (result["pooled_state"] if field == "runs_state"
+                else result["pooled"])[method]
+        cells["pooled"] = pool["ap3"]
+        cells["macro"] = sum(cells[key] for key in n_by_key) / len(n_by_key)
+        result["matrix_cells"][name] = cells
+    if with_bootstrap and published:
+        boot = {}
+        for name, (field, method) in matrix.items():
+            by_key = {key: result["subsystems"][key][field][method]
+                      for key, _, _ in SUBSYSTEMS}
+            interval = _bootstrap(by_key, reps=bootstrap_reps)
+            boot[name] = {
+                "interval": interval,
+                "point": result["matrix"][name],
+                "vs": {ref: {cell: _difference(interval[cell], values[cell])
+                             for cell in (*n_by_key, "pooled", "macro")}
+                       for ref, values in result["published_rows"].items()},
+            }
+        result["bootstrap"] = boot
     return result
 
 
@@ -596,12 +779,26 @@ def _row(label: str, metric: dict) -> str:
             f"{metric['strict3']:7.3f}")
 
 
+def _matrix_row(label: str, values: dict, published: dict, cvs: dict) -> str:
+    cells = []
+    for name in ("coolant", "hydraulic", "probe", "pooled", "macro"):
+        value = values[name]
+        difference = value - published[name]
+        interval = cvs.get(name)
+        if interval is None:
+            cells.append(f"{value:5.3f} {difference:+.3f}")
+        else:
+            tag = "tie" if interval["tie"] else ("win" if interval["lo"] > 0
+                                                  else "loss")
+            cells.append(f"{value:5.3f} {difference:+.3f}"
+                         f"[{interval['lo']:+.3f},{interval['hi']:+.3f}]{tag:>4s}")
+    return f"{label:20s} " + " ".join(cells)
+
+
 def print_result(result: dict) -> None:
-    gate = "z >= 3.0"
-    if result["score"] == "type-aware":
-        gate = f"z >= 3.0 (exact p <= {ALPHA:.4f}, two-sided)"
+    level = f"nominal z {Z_MIN:.1f} (exact p {ALPHA:.4f}); abstain only if none"
     print(f"causRCA attribution | labels = manipulatedVars | "
-          f"score {result['score']} | gate {gate} | window {WINDOW_S:.0f} s")
+          f"score {result['score']} | {level} | window {WINDOW_S:.0f} s")
     print("\nsubsystem  method                   n   top1   top3  MAP@1  MAP@3  strict@3")
     print("-" * 78)
     for key, _, _ in SUBSYSTEMS:
@@ -612,13 +809,19 @@ def print_result(result: dict) -> None:
               f"{entry['label_sizes']}")
         for method in ("expert", "normal", "all", "baseline"):
             print(_row("  " + method, entry["metrics"][method]))
+        for method in ("expert", "normal", "all"):
+            print(_row("  " + method + "/manip", entry["metrics_state"][method]))
     print("-" * 78)
     for method in ("expert", "normal", "all", "baseline"):
         print(_row("pooled " + method, result["pooled"][method]))
+    for method in ("expert", "normal", "all"):
+        print(_row("pooled " + method + "/manip", result["pooled_state"][method]))
 
     print("\nsingle-label subset (one manipulated variable)")
     for method in ("expert", "normal", "all", "baseline"):
         print(_row("  " + method, result["pooled_single"][method]))
+    for method in ("expert", "normal", "all"):
+        print(_row("  " + method + "/manip", result["pooled_single_state"][method]))
 
     print("\nbaseline with name/column-order ties (no onset tie-break)")
     print("  " + "  ".join(
@@ -630,7 +833,7 @@ def print_result(result: dict) -> None:
         entry = result["subsystems"][key]
         coverage = entry["label_coverage"]
         print(f"  {key:9s} labels {coverage['instances']:3d}, absent "
-              f"{coverage['absent_from_scorable']:2d}, below gate "
+              f"{coverage['absent_from_scorable']:2d}, below nominal "
               f"{coverage['below_gate']:3d}; inf scores "
               f"{entry['inf_cells']:3d}/{entry['cells']:3d}"
               + (f"; channel types {entry['channel_types']}"
@@ -645,10 +848,37 @@ def print_result(result: dict) -> None:
                 print(f"  {method:10s} MAP@3 coolant {values['coolant']:.3f} "
                       f"hydraulic {values['hydraulic']:.3f} "
                       f"probe {values['probe']:.3f}")
+        print("\nMAP@3: ours, difference (ours - published) [95% CI], verdict")
+        if "bootstrap" in result:
+            print("clusters: 4 coolant + 9 hydraulic + 6 probe = 19 experiments; "
+                  "percentile bootstrap")
+        else:
+            print("bootstrap skipped; only point estimates are shown")
+        labels = {"expert_source": "expert source",
+                  "expert_manipulated": "expert manipulated",
+                  "normal_source": "normal-op source",
+                  "normal_manipulated": "normal-op manip",
+                  "all_source": "all-data source",
+                  "all_manipulated": "all-data manip"}
+        for reference in ("TRUE-GRAPH", "PCMCI"):
+            if reference not in result.get("published_rows", {}):
+                continue
+            published_row = result["published_rows"][reference]
+            print(f"\nagainst {reference}")
+            print(f"{'row':20s} " + " ".join(
+                f"{name[:9]:>30s}" for name in
+                ("coolant", "hydraulic", "probe", "pooled", "macro")))
+            for name in ("expert_source", "expert_manipulated",
+                         "normal_source", "normal_manipulated",
+                         "all_source", "all_manipulated"):
+                boot = result.get("bootstrap", {}).get(name)
+                cvs = boot["vs"][reference] if boot else {}
+                print(_matrix_row(labels[name], result["matrix_cells"][name],
+                                  published_row, cvs))
 
     print("\nworst subsystem: " + result["worst"])
     _print_confusion(result["worst_confusion"],
-                    "confusion, expert graph, top-1")
+                    "confusion, expert graph, source, top-1")
 
     print("\nscore sensitivity (occupancy for binary, mean shift otherwise)")
     for key, _, _ in SUBSYSTEMS:
@@ -667,6 +897,9 @@ def main(argv=None) -> int:
     parser.add_argument("clone", type=Path, help="path to the causRCA clone")
     parser.add_argument("--json", type=Path, default=None)
     parser.add_argument("--no-sensitivity", action="store_true")
+    parser.add_argument("--no-bootstrap", action="store_true",
+                        help="skip the 10k cluster bootstrap")
+    parser.add_argument("--bootstrap-reps", type=int, default=BOOT_REPS)
     parser.add_argument("--score", choices=SCORES, default="mean-shift",
                         help="anomaly score; type-aware is the specified protocol")
     parser.add_argument("--preonset", action="store_true",
@@ -679,7 +912,8 @@ def main(argv=None) -> int:
 
     warnings.simplefilter("ignore", ConstantInputWarning)
     result = run(clone, with_sensitivity=not args.no_sensitivity,
-                 score=args.score)
+                 score=args.score, with_bootstrap=not args.no_bootstrap,
+                 bootstrap_reps=args.bootstrap_reps)
     print_result(result)
     if args.preonset:
         configs, pcmci = transfer._configs(clone)
@@ -689,15 +923,36 @@ def main(argv=None) -> int:
                        transfer._selector(clone), pcmci["threshold"])
     if args.json:
         args.json.parent.mkdir(parents=True, exist_ok=True)
+        run_scores = []
+        for key, entry in result["subsystems"].items():
+            for field, convention in (("runs", "source"),
+                                      ("runs_state", "manipulated")):
+                for method, method_rows in entry[field].items():
+                    for row in method_rows:
+                        run_scores.append({
+                            "subsystem": key, "group": row["group"],
+                            "run": row["run"], "method": method,
+                            "convention": convention,
+                            "true": sorted(row["true"]),
+                            "pred": row["pred"][:3],
+                            "ap1": row["ap1"], "ap3": row["ap3"]})
         serial = {
             "score": result["score"],
+            "published": result["published"],
+            "published_rows": result.get("published_rows", {}),
+            "matrix": result.get("matrix_cells", {}),
+            "bootstrap": result.get("bootstrap", {}),
             "pooled": result["pooled"],
+            "pooled_state": result["pooled_state"],
             "pooled_single": result["pooled_single"],
+            "pooled_single_state": result["pooled_single_state"],
             "pooled_sensitivity": result["pooled_sensitivity"],
             "subsystems": {
                 key: {name: value for name, value in entry.items()
-                      if name not in ("runs", "sensitivity", "sensitivity_runs")}
+                      if name not in ("runs", "runs_state", "sensitivity",
+                                      "sensitivity_runs")}
                 for key, entry in result["subsystems"].items()},
+            "run_scores": run_scores,
             "worst": result["worst"],
         }
         args.json.write_text(json.dumps(serial, indent=2, default=int) + "\n",

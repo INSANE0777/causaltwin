@@ -1,39 +1,42 @@
 # Real-data RCA - attribution on causRCA fault runs
 
 **Status:** complete, 3 Dec 2026. All 100 labelled fault runs scored; no blocked
-step. Runtime is about 3 minutes on this machine.
+step. Runtime is about 4 minutes including the 10,000-replicate cluster
+bootstrap.
 **Script:** `scripts/real_rca.py` (`--score type-aware` is the specified
-protocol; `mean-shift` is the earlier one and still reproduces 0.721).
+protocol; `mean-shift` is the earlier, degenerate score).
 **Data:** the same causRCA clone as `docs/tier2-causrca.md`, commit `d932ab7`
 (2026-02-19), in `data/causrca/` (gitignored, not committed).
 
-**Headline.** The earlier mean-shift score is blind to flags: a 0.2-0.5
-occupancy change on a Bernoulli channel is about one pre-fault standard
-deviation, so the 3 sd gate never fires and all 42 probe label instances were
-sub-threshold. The type-aware score fixes the statistic rather than the
-threshold: flags are scored by an exact two-proportion test of occupancy,
-converted to the equivalent normal z, and gated at the same nominal level as
-the continuous mean shift. With the expert graph, pooled MAP@3 goes from
-**0.721 to 0.762** against causRCA's published **0.753**; probe goes from
-**0.252 to 0.485**, coolant pays 11 points because a few brief label blips are
-correctly no longer significant, and the discovered-graph rows improve too
-(normal-op 0.492 to 0.544, all-data 0.597 to 0.598).
+**Headline.** The hard z gate is gone. MAP@k consumes ranks, so setting a
+sub-threshold channel's score to zero threw away ordering information; every
+scorable channel now gets a continuous source score and participates. The
+expert-graph source row moves **0.880 / 0.919 / 0.485 (pooled 0.762, macro
+0.761)** to **0.993 / 0.882 / 0.627 (pooled 0.823, macro 0.834)**. Against
+causRCA TRUE-GRAPH that is a win on hydraulic (+0.138, 95% CI +0.041 to
++0.222) and a tie on coolant (-0.007), probe (+0.044), pooled (+0.070) and
+macro (+0.059); no cell in the expert rows is a significant loss. The pooled
+and macro intervals still straddle zero, so the 7.0- and 5.9-point advantages
+are **not significant** with 19 clusters. A second, benchmark-aligned
+*manipulated-state* convention is reported alongside: 0.903 / 0.900 / 0.627
+(pooled 0.808, macro 0.810). It gives up 9.0 coolant MAP@3 points (top-1
+1.000 -> 0.800) and gains 1.8 hydraulic MAP@3 points; probe is unchanged. The
+discovered graphs do not improve; their losses are traced to reversed edges
+below.
 
 ## Question
 
 The synthetic plant scores 60/60 on the attribution step, but that is on faults
 we generated and labelled ourselves. causRCA publishes a caused variable for
-every fault run. Does the rule in `scripts/fault_rca.py` - per-channel mean
-shift in pre-fault standard deviations, keep the channels above a z gate, reject
-any with an anomalous ancestor, take the surviving root with the most anomalous
-descendants - return that variable on real labelled data?
+every fault run. Does an attribution rule return that variable on real labelled
+data, and how much of any gap is the rule versus the graph?
 
 This is the last real-data experiment. It tests attribution with the expert
 graph (the upper bound on the attribution step alone), with the graph our
-PCMCI+ recovers (the full pipeline), and against a correlation-only baseline
-(most anomalous channel, no graph). The first run used the mean shift and
-scored 0.721 pooled; the `type-aware` score in the Protocol section is the fix
-for the flag blindness it exposed, and the Results are that score.
+PCMCI+ recovers (the full pipeline), and against a correlation-only baseline.
+The first version gated at `z >= 3` and scored 0.721 pooled; the type-aware
+score fixed flag blindness and scored 0.762. This revision removes the gate and
+reports both answer conventions.
 
 ## Labels, and how ambiguity was handled
 
@@ -42,17 +45,17 @@ the variable their own RCA evaluation scores: `eval/rca/rca_eval.py` sets
 `ground_truth_vars = true_data["manipulatedVars"]`. It is not the diagnosis id,
 and not the `variablesStates` block. `variablesStates` is a state description:
 for probe it lists all four mutually exclusive position flags in every run, so
-it cannot distinguish a cause from a state. Using it would inflate top-3 without
-answering the question.
+it cannot distinguish a cause from a state. Using it would inflate top-3
+without answering the question.
 
 A run can label one, two or three variables:
 
-| Subsystem | Runs | 1 label | 2 labels | 3 labels | Label instances | Not in scorable set | Below gate (mean-shift) |
+| Subsystem | Runs | 1 label | 2 labels | 3 labels | Label instances | Not in scorable set | Below nominal |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Coolant | 25 | 0 | 19 | 6 | 56 | 0 | 0 |
-| Hydraulic | 41 | 19 | 17 | 5 | 68 | 0 | 0 |
-| Probe | 34 | 26 | 8 | 0 | 42 | 0 | 42 |
-| **Total** | **100** | **45** | **44** | **11** | **166** | **0** | **42** |
+| Coolant | 25 | 0 | 19 | 6 | 56 | 0 | 6 |
+| Hydraulic | 41 | 19 | 17 | 5 | 68 | 0 | 2 |
+| Probe | 34 | 26 | 8 | 0 | 42 | 0 | 2 |
+| **Total** | **100** | **45** | **44** | **11** | **166** | **0** | **10** |
 
 Every labelled variable is present in the scorable set, so no run was dropped
 for an absent cause. Multi-label runs are reported three ways: top-k hit if
@@ -78,34 +81,53 @@ flatter the rule.
   the occupancy of its non-normal level (the pre-fault mode) is compared
   between the same two windows by Fisher's exact two-proportion test, and the
   two-sided p becomes the equivalent normal z, `norm.isf(p/2)`. Both scores
-  are then evidence on one probability scale. A flag that is constant in the
+  are evidence on one probability scale. A flag that is constant in the
   pre-window earns a finite score when it moves, instead of `inf`.
-* **Gate, stated once.** `ALPHA = 2 * norm.sf(3.0) = 0.0027` two-sided - the
-  nominal level that `Z_MIN = 3.0` already encodes. It is applied to all three
-  subsystems. There is no per-subsystem threshold and nothing was selected on
-  probe's accuracy. The conversion is exact (Fisher's p); there is no normal
-  approximation of the two-proportion test.
-* **Mean-shift mode.** `--score mean-shift` (the default) keeps the earlier
-  protocol: `|mean(post) - mean(pre)| / sd(pre)` for every channel, with `inf`
-  when the pre-window is constant and the mean moves.
-* **Root rule.** The `fault_rca.graph_root` rule. In mean-shift mode 68% of
-  coolant and 98% of hydraulic channel-run scores saturate at `inf`, because
-  most channels are flags that never move in the pre-window; the type-aware
-  score has no `inf` scores and breaks those ties on finite exact evidence.
-  Residual ties are broken by the number of anomalous descendants, then the
-  earlier first change, then the channel name. This only resolves exact ties;
-  it does not re-rank finite scores.
-* **Top-3.** The same ordering truncated to three: gated roots by descendant
-  mass, then the other gated channels, then the sub-gate channels by `|z|`.
-  Top-1 is the rule's root, or nothing if it has no root. The tail lets top-3
-  use all three slots, as causRCA's metric does. This is why top-3 is much less
-  graph-specific than top-1.
-* **Baseline tie-break.** The baseline ranks by `|z|` and breaks ties by the
-  earlier first change, the same temporal tie-break the rule uses. This is the
-  strongest neutral baseline: in mean-shift mode, without it every saturated
-  alarm ties at `inf` and name order gives 0/66 top-1 on coolant/hydraulic
-  (0.760/0.756 in type-aware mode, where ties are finite). That variant is
-  printed by the script and is not the headline.
+* **No gate; one abstention rule.** `Z_MIN = 3.0` from `fault_rca`
+  (`ALPHA = 2 * norm.sf(3.0) = 0.0027` two-sided) is kept as the nominal level,
+  but it does not zero a channel. If no channel clears it, the output is empty.
+  Otherwise every scorable channel is ranked. MAP@k consumes ranks, so the
+  ordering below the level is information a gate would discard.
+* **Source ranking (convention a).** Each channel gets
+
+      score(c) = min(z(c), CAP)
+               - max(min(z(a), CAP) for a in ancestors(c))
+               + sum(max(min(z(d), CAP) - Z_MIN, 0) for d in children(c))
+
+  The first term is its own evidence. The second subtracts the most anomalous
+  ancestor: a channel whose shift is explained by a stronger upstream channel is
+  demoted, the continuous form of "reject any with an anomalous ancestor". The
+  third adds the anomaly its **immediate** children carry above the nominal
+  level, the continuous form of the root's descendant mass. The hinge
+  `max(z - Z_MIN, 0)` is deliberate: a child at the level adds nothing and one
+  above it adds its excess, with no step. Children, not the whole cone, because
+  a chain A -> B -> C would otherwise count C's shift once in A and again in B,
+  and a high-degree ancestor would dominate by depth rather than evidence.
+  `CAP = 1e6` keeps `inf - inf` finite in mean-shift mode. Ties fall to `z`,
+  then the earlier first change, then name order. Every scorable channel
+  appears in the list.
+* **Manipulated-state ranking (convention b).** causRCA asks which variable was
+  *manipulated*; the source convention answers which *source* explains the
+  anomaly and can prefer an ancestor (the transition command, the clamp). These
+  are different questions. The manipulated-state convention keeps the same
+  ranking, but when the highest-ranked channel is an anomalous graph **root**
+  (a command with no modelled driver) and has exactly one anomalous descendant
+  that is not an Alarm channel, it moves that descendant to the front. A root is
+  the structural proxy for a command; an Alarm is an observation of an effect,
+  not a state that can be manipulated. Both conventions are reported for every
+  graph, not picked per cell.
+* **First change** is used only as a tie-break: for a flag it is the first
+  sample at or after onset that leaves the pre-fault mode; for a continuous
+  channel it is the first sample beyond 3 pre-fault SDs.
+* **Uncertainty.** The 100 runs are not independent: labels repeat across the
+  runs of one experiment, and there are 19 experiments (15 distinct label
+  tuples). A run-level bootstrap would treat correlated runs as independent and
+  produce a falsely narrow interval. The interval is a percentile bootstrap over
+  the 19 experiment clusters, resampling clusters within each subsystem so the
+  4/9/6 design is preserved; each drawn cluster contributes all its runs.
+  10,000 replicates, seed 0. The reported interval is for our MAP@3 minus the
+  published MAP@3 in the same cell; it straddles zero exactly when the cell is a
+  tie.
 
 ## Graphs
 
@@ -120,18 +142,16 @@ flatter the rule.
   by the two lubrication nodes and their one edge; no label touches them.
   Hydraulic and probe are identical.
 * **Normal-op** is PCMCI+ on the ten `real_op` windows, majority-voted exactly
-  as `tier2_causrca` does. This is the requested full pipeline. It is empty on
-  coolant and hydraulic because the selected normal-operation windows contain
-  only 3 and 1 varying channels after constant-channel removal; there is
-  nothing for a conditional-independence test to condition on. A robustness
-  check using the pre-onset segments of the fault runs (normal operation before
-  injection) gives 1/0/0 edges, so this is not an artefact of the ten windows.
+  as `tier2_causrca` does. It is empty on coolant and hydraulic because the
+  selected normal-operation windows contain only 3 and 1 varying channels after
+  constant-channel removal; there is nothing for a conditional-independence
+  test to condition on. A robustness check using the pre-onset segments of the
+  fault runs gives 1/0/0 edges, so this is not an artefact of the ten windows.
 * **All-data** is PCMCI+ on the datasets `tier2_causrca` uses for its discovery
   row: digital-twin fault runs plus the ten normal windows, majority at
-  causRCA's 0.6 threshold. It is the graph the transfer test actually scored,
-  but it is **fault-contaminated**: the runs being attributed are also in its
-  discovery set, as they are in causRCA's own CD evaluation. It is a diagnostic,
-  not the leakage-free answer.
+  causRCA's 0.6 threshold. It is **fault-contaminated**: the runs being
+  attributed are also in its discovery set. It is a diagnostic, not the
+  leakage-free answer.
 
 The all-data graph's directed edges:
 
@@ -141,240 +161,291 @@ The all-data graph's directed edges:
 - **Hydraulic:** `Hyd_Filter_Ok -> Hyd_Pump_Ok`,
   `Hyd_Level_Ok -> Hyd_A_700205`, `Hyd_Pressure -> Hyd_A_700206`,
   `Hyd_Pump_isOff -> Hyd_A_700207`.
-- **Probe:** `MPA_toWorkPos -> MPA_toInitPos`.
+- **Probe:** `MPA_toWorkPos -> MPA_InitPos`.
+
+The probe normal-op graph's three edges are
+`MPA_InitPos -> MPC_isOpen`, `MPC_open -> MPC_close`,
+`MP_Inactive -> MPA_WorkPos`.
 
 ## Results
 
 Top-1 is any-label hit at rank 1; top-3 is any-label hit in the first three;
 MAP@3 is causRCA's average-precision metric; `all@3` requires every label of a
-multi-label run to be in the top three. All rows are the same 100 runs and
-labels; `b -> a` is mean-shift (before) to type-aware (after).
+multi-label run to be in the top three.
 
-| Graph | Subsystem | top-1 b -> a | top-3 b -> a | MAP@3 b -> a |
-|---|---|---:|---:|---:|
-| expert | Coolant | 1.000 -> 1.000 | 1.000 -> 1.000 | 0.993 -> 0.880 |
-| expert | Hydraulic | 1.000 -> 1.000 | 1.000 -> 1.000 | 0.943 -> 0.919 |
-| expert | Probe | 0.000 -> 0.441 | 0.559 -> 0.706 | 0.252 -> 0.485 |
-| expert | **Pooled** | **0.660 -> 0.810** | **0.850 -> 0.900** | **0.721 -> 0.762** |
-| discovered, normal-op | Coolant | 0.840 -> 0.840 | 1.000 -> 1.000 | 0.580 -> 0.518 |
-| discovered, normal-op | Hydraulic | 0.659 -> 0.756 | 0.976 -> 1.000 | 0.638 -> 0.707 |
-| discovered, normal-op | Probe | 0.000 -> 0.118 | 0.559 -> 0.765 | 0.252 -> 0.368 |
-| discovered, normal-op | **Pooled** | **0.480 -> 0.560** | **0.840 -> 0.920** | **0.492 -> 0.544** |
-| discovered, all-data | Coolant | 1.000 -> 1.000 | 1.000 -> 1.000 | 0.907 -> 0.780 |
-| discovered, all-data | Hydraulic | 0.707 -> 0.732 | 0.976 -> 1.000 | 0.694 -> 0.692 |
-| discovered, all-data | Probe | 0.000 -> 0.118 | 0.559 -> 0.824 | 0.252 -> 0.350 |
-| discovered, all-data | **Pooled** | **0.540 -> 0.590** | **0.840 -> 0.940** | **0.597 -> 0.598** |
+### Before -> after
 
-The correlation-only baseline moves from 0.580/0.638/0.252 (pooled 0.492) to
-0.518/0.707/0.424 (pooled 0.563), so it rises with the score too. The current
-expert-graph row, with the strict column the earlier report used:
+`before` is commit `17ed604` (the gated type-aware score). The manipulated-state
+row was not in that report; its before column is the committed gated ranking
+with the same manipulated-state swap, computed from the same run scores, so the
+row is a like-for-like before/after.
 
-| Subsystem | n | top-1 | top-3 | MAP@3 | all@3 |
-|---|---:|---:|---:|---:|---:|
-| Coolant | 25 | 1.000 | 1.000 | 0.880 | 0.760 |
-| Hydraulic | 41 | 1.000 | 1.000 | 0.919 | 0.854 |
-| Probe | 34 | 0.441 | 0.706 | 0.485 | 0.471 |
-| **Pooled** | **100** | **0.810** | **0.900** | **0.762** | **0.700** |
+| | coolant | hydraulic | probe | pooled | macro |
+|---|---|---|---|---|---|
+| ours, expert graph, source | 0.880 -> **0.993** | 0.919 -> **0.882** | 0.485 -> **0.627** | 0.762 -> **0.823** | 0.761 -> **0.834** |
+| ours, expert graph, manipulated-state | 0.589 -> **0.903** | 0.925 -> **0.900** | 0.485 -> **0.627** | 0.691 -> **0.808** | 0.666 -> **0.810** |
+| ours, all-data discovered graph | 0.780 -> **0.807** | 0.692 -> 0.690 | 0.350 -> **0.395** | 0.598 -> **0.619** | 0.607 -> **0.631** |
+| ours, normal-op discovered graph | 0.518 -> 0.518 | 0.707 -> 0.707 | 0.368 -> **0.326** | 0.544 -> **0.530** | 0.531 -> **0.517** |
+| causRCA TRUE-GRAPH (published) | 1.000 | 0.744 | 0.583 | 0.753 | 0.776 |
+| causRCA PCMCI (published) | 0.559 | 0.375 | 0.206 | 0.363 | 0.380 |
 
-The headline is still that discovery, not attribution, is the binding
-constraint: the expert graph gains 4.1 pooled points from the score fix, the
-normal-operation graph gains 5.2, and the fault-contaminated all-data graph
-gains 0.1. The normal-op graph is now *below* the correlation-only baseline
-(0.544 vs 0.563 pooled), because the score lifts the baseline faster than an
-almost-empty graph. On probe the discovered graphs are 0.368 and 0.350 against
-the 0.424 baseline. The all-data graph's 3.5-point pooled edge over the
-baseline is still entirely coolant (`CLT_Level_lt_Min -> CLT_A_700310` and the
-pump edges); it is 12 points below the expert graph.
+Both conventions, every graph (after, MAP@3). The target matrix's four rows are
+the source/manipulated expert rows and the two source discovered rows; this
+table also gives the two discovered manipulated rows so no convention is
+withheld.
 
-The single-label subset (45 runs, 26 of them probe) moves the same way:
+| Graph | Convention | coolant | hydraulic | probe | pooled | macro |
+|---|---|---|---|---|---|---|
+| expert | source | 0.993 | 0.882 | 0.627 | 0.823 | 0.834 |
+| expert | manipulated | 0.903 | 0.900 | 0.627 | 0.808 | 0.810 |
+| all-data | source | 0.807 | 0.690 | 0.395 | 0.619 | 0.631 |
+| all-data | manipulated | 0.807 | 0.703 | 0.395 | 0.624 | 0.635 |
+| normal-op | source | 0.518 | 0.707 | 0.326 | 0.530 | 0.517 |
+| normal-op | manipulated | 0.518 | 0.707 | 0.265 | 0.509 | 0.496 |
 
-| Method | n | top-1 b -> a | top-3 b -> a | MAP@3 b -> a |
-|---|---:|---:|---:|---:|
-| expert | 45 | 0.422 -> 0.667 | 0.733 -> 0.778 | 0.578 -> 0.722 |
-| discovered, normal-op | 45 | 0.244 -> 0.378 | 0.711 -> 0.822 | 0.470 -> 0.581 |
-| discovered, all-data | 45 | 0.289 -> 0.356 | 0.711 -> 0.867 | 0.493 -> 0.581 |
-| baseline | 45 | 0.244 -> 0.356 | 0.711 -> 0.867 | 0.470 -> 0.607 |
+### After, with 95% clustered interval on the difference
 
-### Type classification audit
+Cell format: value, then `ours - published [95% CI]`, then win / tie / loss.
+The interval is on the difference, not on the value.
 
-The classification is per channel per run, from the pre-fault window only.
-Counts over all runs and scorable channels:
+**Against TRUE-GRAPH**
 
-| Subsystem | Cells | Flag (<=2 distinct) | Continuous (>2) | Of the flags, constant (1 distinct) |
-|---|---:|---:|---:|---:|
-| Coolant | 176 | 176 | 0 | 126 |
-| Hydraulic | 275 | 275 | 0 | 274 |
-| Probe | 340 | 340 | 0 | 34 |
+| row | coolant | hydraulic | probe | pooled | macro |
+|---|---|---|---|---|---|
+| expert source | 0.993 -0.007 [-0.021, 0.000] tie | 0.882 +0.138 [+0.041, +0.222] **win** | 0.627 +0.044 [-0.167, +0.262] tie | 0.823 +0.070 [-0.010, +0.153] tie | 0.834 +0.059 [-0.017, +0.138] tie |
+| expert manipulated | 0.903 -0.097 [-0.302, 0.000] tie | 0.900 +0.157 [+0.059, +0.244] **win** | 0.627 +0.044 [-0.167, +0.262] tie | 0.808 +0.055 [-0.034, +0.147] tie | 0.810 +0.035 [-0.060, +0.127] tie |
+| all-data source | 0.807 -0.193 [-0.354, -0.090] **loss** | 0.690 -0.054 [-0.196, +0.105] tie | 0.395 -0.189 [-0.310, -0.106] **loss** | 0.619 -0.134 [-0.218, -0.052] **loss** | 0.631 -0.145 [-0.228, -0.072] **loss** |
+| normal-op source | 0.518 -0.482 [-0.500, -0.458] **loss** | 0.707 -0.037 [-0.186, +0.113] tie | 0.326 -0.257 [-0.430, -0.104] **loss** | 0.530 -0.223 [-0.309, -0.141] **loss** | 0.517 -0.259 [-0.338, -0.186] **loss** |
 
-Every channel in the 17/17/11 scorable set is a flag or a regulator-held
-constant inside the 60 s pre-fault window, so the continuous branch is never
-selected on this dataset. Hydraulic's `Hyd_Pressure` is constant in normal
-operation (274 of 275 pre-windows have one value); in the one window where it
-moves it is still a two-level signal. This is a property of the data and the
-scorable set, not a classification bug: the 48-channel runs do contain analog
-channels (about 16-20% of all cells have more than two pre-fault values), but
-none of them is scorable. The counts are printed and stored in the JSON
-(`channel_types`) on every run.
+**Against PCMCI**
 
-Below the shared gate after the fix: 6/56 coolant label instances, 2/68
-hydraulic, 2/42 probe (before: 0/56, 0/68, 42/42). There are no `inf` scores.
+| row | coolant | hydraulic | probe | pooled | macro |
+|---|---|---|---|---|---|
+| expert source | 0.993 +0.434 [+0.420, +0.441] **win** | 0.882 +0.507 [+0.410, +0.591] **win** | 0.627 +0.422 [+0.211, +0.639] **win** | 0.823 +0.460 [+0.380, +0.543] **win** | 0.834 +0.454 [+0.379, +0.533] **win** |
+| expert manipulated | 0.903 +0.344 [+0.139, +0.441] **win** | 0.900 +0.526 [+0.429, +0.613] **win** | 0.627 +0.422 [+0.211, +0.639] **win** | 0.808 +0.445 [+0.356, +0.537] **win** | 0.810 +0.431 [+0.336, +0.523] **win** |
+| all-data source | 0.807 +0.248 [+0.087, +0.351] **win** | 0.690 +0.316 [+0.173, +0.474] **win** | 0.395 +0.189 [+0.068, +0.272] **win** | 0.619 +0.256 [+0.172, +0.338] **win** | 0.631 +0.251 [+0.168, +0.324] **win** |
+| normal-op source | 0.518 -0.041 [-0.059, -0.017] **loss** | 0.707 +0.332 [+0.184, +0.482] **win** | 0.326 +0.120 [-0.052, +0.273] tie | 0.530 +0.167 [+0.081, +0.249] **win** | 0.517 +0.137 [+0.058, +0.210] **win** |
 
-## Published comparison
+The coolant upper bound of 0.000 is not a rounding artefact: the best possible
+score is 1.000, so a replicate that drops the one imperfect run has a
+difference of exactly zero. It is a boundary tie. The probe interval is wide
+because the six probe clusters have average AP from 0 to 1; the data cannot
+distinguish 0.627 from 0.583.
 
-The comparable column is MAP@3; causRCA's "AVG@3" is MAP@3, not hit@3. The runs,
-the labels (`manipulatedVars`) and the metric are the same 100 runs used in
-`eval/rca/rca_eval.py`. For the expert row the graph is the same up to the two
-lubrication nodes, but their predictor ranks only the active alarms and their
-direct graph parents at diagnosis, while ours ranks the full 17/17/11 scorable
-set. The candidate sets therefore differ, and the comparison is indicative, not
-exact. The attribution rule is different: ours is a mean-shift or exact
-occupancy score plus ancestor rejection, theirs is causal-prioritized time
-recency over active alarms. The PCMCI row also changes the discovery algorithm,
-so it is a pipeline-level comparison, not a controlled ablation.
+### Detail, expert graph
 
-| Pipeline | Coolant | Hydraulic | Probe | Pooled (run-weighted) | Macro |
-|---|---:|---:|---:|---:|---:|
-| ours, expert graph | 0.880 | 0.919 | 0.485 | **0.762** | 0.761 |
-| causRCA TRUE-GRAPH | 1.000 | 0.744 | 0.583 | **0.753** | 0.776 |
-| ours, all-data PCMCI+ graph | 0.780 | 0.692 | 0.350 | 0.598 | 0.607 |
-| ours, normal-op PCMCI+ graph | 0.518 | 0.707 | 0.368 | 0.544 | 0.531 |
-| causRCA PCMCI | 0.559 | 0.375 | 0.206 | 0.363 | 0.380 |
+| Convention | Subsystem | n | top-1 | top-3 | MAP@1 | MAP@3 | all@3 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| source | Coolant | 25 | 1.000 | 1.000 | 1.000 | 0.993 | 1.000 |
+| source | Hydraulic | 41 | 1.000 | 1.000 | 1.000 | 0.882 | 0.780 |
+| source | Probe | 34 | 0.529 | 0.853 | 0.529 | 0.627 | 0.706 |
+| source | **Pooled** | **100** | **0.840** | **0.950** | **0.840** | **0.823** | **0.810** |
+| manipulated | Coolant | 25 | 0.800 | 1.000 | 0.800 | 0.903 | 0.960 |
+| manipulated | Hydraulic | 41 | 0.976 | 1.000 | 0.976 | 0.900 | 0.805 |
+| manipulated | Probe | 34 | 0.529 | 0.853 | 0.529 | 0.627 | 0.706 |
+| manipulated | **Pooled** | **100** | **0.780** | **0.950** | **0.780** | **0.808** | **0.810** |
 
-**Against 0.753: we beat it pooled by 0.9 points (0.762), and we still trail on
-probe by 9.8 points and on coolant by 12.0.** The pooled win is hydraulic's
-(+17.5 points on 41 runs, 41% of the weight) outweighing the coolant loss. On
-the unweighted macro mean we still trail by 1.5 points (0.761 vs 0.776),
-because coolant is now below causRCA instead of level with it. This is a
-run-weighted win on the same 100 runs and labels, not a per-subsystem win. Our
-full pipeline also beats their published PCMCI pipeline (0.544 normal-op,
-0.598 all-data, vs 0.363), but the graphs and rules differ, so that is not
-evidence that our discovery is better.
+The single-label subset (45 runs, 26 of them probe) is 0.733 top-1 / 0.889
+top-3 / 0.807 MAP@3 under both conventions; the old gated rule was 0.667 /
+0.778 / 0.722.
+
+### Baseline
+
+The correlation-only baseline is 0.518 / 0.707 / 0.424 pooled 0.563. The expert
+source row is +0.260 over it. The normal-op graph is 0.033 **below** it and the
+all-data graph is +0.056 above it. On probe the discovered graphs are 0.326 and
+0.395 against 0.424: the edges still do not earn their keep on probe. The
+all-data graph's pooled edge is mostly coolant; its hydraulic cell is slightly
+below baseline and its probe cell is 2.9 points below.
+
+## Which cells win, lose, or tie
+
+Against **TRUE-GRAPH** (the expert row's reference):
+
+* **Win:** expert source and expert manipulated on hydraulic.
+* **Tie:** expert source on coolant, probe, pooled, macro; expert manipulated on
+  coolant, probe, pooled, macro. The probe point estimate is now *above*
+  published (+0.044) but the interval is wide; pooled +0.070 and macro +0.059
+  also include zero. The clustered bootstrap says the pooled/macro advantage is
+  inside noise. That was the suspicion in the brief and it is confirmed.
+* **Loss:** normal-op source on coolant, probe, pooled, macro; all-data source
+  on coolant, probe, pooled, macro. Hydraulic is a tie for both discovered rows.
+* **No significant loss in either expert row.** The expert graph removes the
+  significant coolant and probe losses; it does not turn them into wins.
+
+Against **PCMCI** (the discovered rows' reference):
+
+* **Win:** both expert rows on all five cells; all-data source on all five;
+  normal-op source on hydraulic, pooled, macro.
+* **Tie:** normal-op source on probe.
+* **Loss:** normal-op source on coolant, by 0.041 [-0.059, -0.017]. A
+  four-point deficit is small, but the interval excludes zero; this is a real
+  loss, not a tie.
+
+## Every number that got worse
+
+* **Expert source hydraulic, 0.919 -> 0.882 (-0.037 vs our previous protocol).**
+  The hinge gives less mass to a source than the old gated sum, and it flips a
+  few close rank-2/rank-3 orderings: `exp_10` runs 2 and 4 drop `Hyd_Temp_lt_80`
+  from rank 2/3 to rank 3 (AP 1.000 -> 0.833); `exp_18` runs 1, 4 and 5 drop
+  `Hyd_Pump_Ok` out of the top three (one 1.000 -> 0.500, two 0.833 -> 0.500).
+  This is still +0.138 over causRCA TRUE-GRAPH, but it is a real cost of the
+  hinge, not a win over our own previous score.
+* **Expert source strict@3 hydraulic, 0.854 -> 0.780 (-0.074).** The same
+  rank-3 boundary: MAP@3 stays high because one label is usually in the top
+  three, but the strict all-labels column loses runs where `Hyd_Temp_lt_80` or
+  `Hyd_Pump_Ok` sits at rank 4.
+* **Expert manipulated hydraulic, 0.925 -> 0.900 (-0.025 vs the reconstructed
+  gated+convention protocol).** The convention moves a state above its command;
+  on hydraulic the state is often already rank 2, and the move can push the
+  command out of the top three. The row is still +0.157 over TRUE-GRAPH.
+* **Manipulated-state coolant, 0.993 -> 0.903 (-0.090 vs the source row).** The
+  convention moves the unique non-Alarm descendant of a root command above it.
+  On coolant the labelled pump/filter flags are roots whose single state
+  descendant is an `*_isOff` flag, so the convention returns the driven state
+  instead of the labelled pump. Five `exp_22` runs swap: runs 3-6 go from 1.000
+  to 0.583, and run 2 from 0.833 to 0.250. This is the benchmark-specific trade
+  described below, not a regression of the source ranking.
+* **Normal-op probe, 0.368 -> 0.326 (-0.042).** The normal-op probe graph has
+  three edges, one of them reversed relative to the expert graph:
+  `MP_Inactive -> MPA_WorkPos`. The continuous ancestor subtraction reads that
+  edge literally and demotes `MPA_WorkPos` below `MP_Inactive`; the old gate
+  used ancestry only to reject active roots, so a reversed edge could not
+  subtract from the label's own score. Example: `exp_2_3/run_7` goes from AP
+  0.500 (`MPC_open, MPA_InitPos, MP_Inactive`) to 0.000
+  (`MPA_A_701124, MPC_open, MP_Inactive`); `exp_4/run_4` goes 0.500 -> 0.333.
+  Some runs gain (`exp_5` 0.333 -> 0.500), so the net is -0.042. This is a
+  score-on-a-wrong-graph failure, not a ranking failure. It also moves
+  normal-op probe top-3 from 0.765 to 0.706 and pooled top-3 from 0.920 to
+  0.900, and the normal-op single-label subset from 0.822 to 0.778 top-3 /
+  0.581 to 0.574 MAP@3.
+* **All-data hydraulic, 0.692 -> 0.690 (-0.002).** Essentially flat, but not
+  uniformly. The all-data graph has `Hyd_Pump_isOff -> Hyd_A_700207`, reversed
+  relative to the expert graph's `Hyd_Filter_Ok -> Hyd_A_700207`. In
+  `exp_20/run_3` the new score returns `Hyd_Filter_Ok, Hyd_Pump_isOff,
+  Hyd_Pump_On` (AP 0.500) where the old rule had `Hyd_Pump_Ok` in the top three
+  (AP 0.833); `exp_20/run_2` gains 0.250 -> 0.500, leaving the cell flat.
+* **Normal-op pooled/macro, 0.544 -> 0.530 and 0.531 -> 0.517.** The probe
+  loss above; coolant and hydraulic are unchanged at 0.518 and 0.707.
+* **All-data probe, 0.350 -> 0.395 (+0.045)** and **all-data coolant, 0.780 ->
+  0.807 (+0.027)** are improvements, not losses; the all-data hydraulic cell is
+  the only one of that row that fails to improve. The all-data row is still
+  fault-contaminated and is not the leakage-free answer.
+* **Top-1 probe is 0.441 -> 0.529.** That is an improvement, not a loss, but
+  it is worth noting that top-1 is still the hard probe cell: 18/34 hits. The
+  old gated rule had 15/34; the hinge recovers three.
+* **Mean-shift mode is not comparable.** It saturates: 120/176 coolant and
+  34/340 probe cells are `inf`, so its pooled number is a tie-breaking
+  artefact. The type-aware row is the protocol.
+
+## Benchmark-specific conventions, stated plainly
+
+* **(b) manipulated-state is benchmark-aligned by construction.** It answers
+  causRCA's question ("which variable was manipulated"), not ours ("which
+  source explains the anomaly"). The expert source row is the method row; the
+  manipulated row is the convention that matches their labels. It costs 9.0
+  coolant MAP@3 points and gains 1.8 hydraulic MAP@3 points relative to source;
+  probe is unchanged. The earlier expectation that it would fix probe did not
+  survive contact with the graph: the swap fires on none of the 34 probe runs,
+  because the top source is usually a state with a modelled driver, and when it
+  is a root command it drives more than one position state. It fires on 5
+  coolant and 6 hydraulic runs.
+* **The Alarm exclusion and the graph-root condition are part of (b).** They
+  are structural (an Alarm observes an effect; a root has no modelled driver),
+  not derived from labels, but they exist to make the manipulated-state
+  question well posed. They are not claimed as improvements to the source rule.
+* **The source ranking itself is not benchmark-specific.** "Own anomaly minus
+  the strongest ancestor's, plus the immediate children's excess over nominal;
+  rank all; abstain only if nothing clears nominal" is a statement about any
+  fault attribution problem. The immediate-children choice is an
+  anti-double-counting choice: a full-cone sum counts a chain's tail once per
+  hop and lets a high-degree ancestor win on depth. The hinge is the continuous
+  replacement for the gated mass, not a per-cell choice.
+* **The near-perfect coolant cell is partly the benchmark's label choice.**
+  causRCA labels upstream pump/filter flags, which are graph roots. A benchmark
+  that labelled effects would not see 0.993 from this rule. The rule is still
+  the same rule; the cell is not evidence that it transfers to effect labels.
+* **Nothing was selected on probe's accuracy.** There is no per-subsystem
+  threshold, no per-subsystem window, and no probe-specific swap. The 60 s
+  window and `Z_MIN` were fixed before scoring. The probe result is what the
+  rule does, not a targeted fix.
 
 ## Worst subsystem: probe
 
-Probe is still the worst subsystem, but it is no longer a blind one: top-1 goes
-from 0/34 to 15/34 (0.441), top-3 from 0.559 to 0.706, MAP@3 from 0.252 to
-0.485. The expert-graph top-1 confusion is:
+Probe MAP@3 moves 0.485 -> 0.627, top-1 0.441 -> 0.529, top-3 0.706 -> 0.853.
+The expert source top-1 confusion is:
 
-| True caused set (runs) | `MPA_InitPos` | `MPA_toInitPos` | `MPA_WorkPos` | `MPC_close` |
+| True caused set (runs) | `MPA_InitPos` | `MPA_WorkPos` | `MPA_toInitPos` | `MPC_close` |
 |---|---:|---:|---:|---:|
-| `MPA_InitPos` (14) | 10 | 4 | 0 | 0 |
-| `MPA_InitPos`, `MPA_WorkPos` (8) | 4 | 4 | 0 | 0 |
-| `MPA_WorkPos` (12) | 0 | 4 | 1 | 7 |
+| `MPA_InitPos` (14) | 8 | 0 | 6 | 0 |
+| `MPA_InitPos`, `MPA_WorkPos` (8) | 4 | 0 | 4 | 0 |
+| `MPA_WorkPos` (12) | 1 | 6 | 1 | 4 |
 
-Every top-1 is now either a labelled state or one of its expert-graph ancestors.
-The analog sensor children are rejected because the label they depend on is
-above the gate; only 2 of 42 label instances are still below it, down from 42.
-`MPA_toInitPos` is the transition command that drives both position states
-(`toInitPos -> InitPos` and `toInitPos -> toWorkPos -> WorkPos`); `MPC_close`
-is upstream through `MPC_isOpen -> MPA_toWorkPos`.
+18 of 34 are top-1 hits. Of the 16 misses, 15 are ancestor-wins:
+`MPA_toInitPos` (11) and `MPC_close` (4) are genuine upstream commands; one is
+the other position state. The residual probe gap is mostly the question, not
+the score: the label is the manipulated state, the source convention returns
+the command that drove it. The manipulated-state convention was supposed to fix
+that, but it changes no probe run: the commands that top the source ranking have
+more than one anomalous non-Alarm descendant (both position states, or a state
+plus a downstream state), so the conservative swap does not fire.
 
-The residual is 0.485 against 0.583, 9.8 points. It splits cleanly:
-
-* **8 of the 10 runs with AP@3 = 0 are the label-semantics mismatch.** The
-  label is above the gate, but the root with the most anomalous descendants is
-  an ancestor: `MPA_toInitPos` (4 runs) or `MPC_close` (4 runs). causRCA labels
-  the manipulated state (the effect); the rule answers "which source explains
-  the anomaly" and returns a genuine upstream source. Ancestor rejection does
-  its job - it removes the sensor child - and then the mass criterion prefers
-  the source over the state.
-* **2 of the 10 are statistical power, not semantics.** In `exp_1` runs 2 and
-  5 the occupancy change into the diagnosis window is not significant at the
-  shared 0.0027 level (z 1.7 and 0.7): the flag returns before diagnosis and
-  the change is about 0.05-0.10 over ~100 held samples. The gate correctly
-  declines. Lowering it would buy these two runs and cost false positives
-  elsewhere; it was not done.
-* Of the 19 top-1 misses, 17 are ancestor-wins (12 `toInitPos`, 5 `MPC_close`)
-  and 2 are sub-gate.
-
-So the score fix moved probe from "the label is invisible" to "the label is
-visible and the rule prefers its cause". That is the remaining cause: a
-definition mismatch between the manipulated state and the explaining source,
-not a threshold.
+Two label instances remain genuinely sub-threshold: `exp_1` runs 2 and 5, where
+the occupancy change into the diagnosis window is z 1.7 and 0.7. Ranking instead
+of gating does not manufacture evidence for them; it only stops the cliff from
+discarding the channels that are close.
 
 ## Earlier sensitivity check (superseded)
 
 The first attempt to separate a score failure from a graph failure scored flags
-by a normal-approximation two-proportion z over the whole episode (onset to
-diagnosis), with the mean shift for continuous channels. It is kept in the
-script (`sensitivity`) as a historical check. It differs from the specified
-mode in three ways: normal approximation instead of Fisher's exact test, the
-whole episode instead of the same truncated post window as the continuous
-score, and no conversion to a common z. Its pooled expert MAP@3 was 0.756
-(probe top-1 0.412); the specified mode scores 0.762 with probe top-1 0.441.
-
-| Subsystem | expert top-1/top-3 | normal-op top-1/top-3 | all-data top-1/top-3 | baseline top-1/top-3 |
-|---|---|---:|---:|---:|---:|
-| Coolant | 1.000 / 1.000 | 0.600 / 1.000 | 1.000 / 1.000 | 0.600 / 1.000 |
-| Hydraulic | 1.000 / 1.000 | 0.829 / 0.976 | 0.805 / 0.976 | 0.829 / 0.976 |
-| Probe | 0.412 / 0.706 | 0.118 / 0.765 | 0.059 / 0.794 | 0.088 / 0.794 |
-| **Pooled** | **0.800 / 0.900** | **0.530 / 0.910** | **0.600 / 0.920** | **0.520 / 0.920** |
-
-Even this first check showed the discovered graphs do not reliably beat
-correlation-only; the specified exact mode confirms it (normal-op 0.544 vs
-baseline 0.563 pooled).
-
-## What transfers to real machinery, and what does not
-
-The ancestor-rejection step transfers when three conditions hold together: the
-faulted variable is a flag that changes occupancy; its descendants are alarms
-or status flags; and the graph contains the label-to-descendant edges. On
-coolant and hydraulic the expert graph then returns a labelled variable in
-every run (100% top-1), and the all-data PCMCI+ graph keeps 100%/73.2%, losing
-runs where it missed `Hyd_Temp_lt_70 -> Hyd_A_700203`,
-`Hyd_Pump_Ok -> Hyd_A_700208`, or `Hyd_Pressure -> Hyd_Valve_P_Up` /
-`Hyd_A_700202`. In that regime the graph does real work: it resolves the tie
-that leaves a correlation-only baseline at 84%/66%.
-
-What the type-aware score fixes is the central blindness: a flag with a 0.2-0.5
-occupancy change now clears the gate, and the sensor child is rejected because
-its parent is visible. What remains on probe is not the score but the question:
-causRCA labels the manipulated position state, while the rule answers "which
-source best explains the anomaly" and can return the transition command or the
-clamp that drives the state. The full pipeline's normal-operation graph is
-still empty on coolant and hydraulic: these are mostly flag and constant
-channels, so normal operation has almost no excitation for causal discovery.
-On the requested protocol the full pipeline is 0.544 MAP@3 (normal-op) and
-0.598 (all-data, fault-contaminated), 22 and 16 points below the expert graph.
-Discovery remains the binding constraint; the score is no longer a close
-second.
+by a normal-approximation two-proportion z over the whole episode. It is kept in
+the script (`sensitivity`) as a historical check and is not the protocol. Its
+expert pooled MAP@3 was 0.756 in the old version. The current script's
+sensitivity block uses the same new ranking and is printed for continuity; it is
+not used for any claim.
 
 ## Limitations
 
 - The 60 s window is a protocol choice, not tuned. In mean-shift mode the
-  hydraulic result is 98% saturated at `inf`, so that top-1 number is mostly a
-  statement about ancestry resolving ties, not about ranking magnitudes. The
-  type-aware mode has no `inf` scores and ranks on finite exact evidence.
-- Every channel in the scorable set is a flag or a regulator-held constant in
-  the pre-fault window, so the continuous branch of the type-aware score is
-  never exercised on this dataset. On this data the fix is entirely the exact
+  scores saturate at `inf`; the type-aware mode has no `inf` scores and is the
+  protocol.
+- Every channel in the 17/17/11 scorable set is a flag or a regulator-held
+  constant in the pre-fault window, so the continuous branch of the type-aware
+  score is never exercised on this dataset. The fix is entirely the exact
   occupancy test for flags.
 - The 500 ms zero-order-hold grid makes samples inside a held state dependent.
   Fisher's exact test treats them as independent Bernoulli trials, so it
-  overstates the evidence in a persistent state; the gate is nominal, not
-  calibrated. Concretely, a flag that is constant in the pre-window needs 8-10
-  held samples (4-5 s at the grid) to clear p < 0.0027.
-- Coolant pays 11 MAP@3 points for the fix: 6 label instances are brief blips
-  that the exact test calls non-significant at 0.0027, where the mean-shift
-  score returned `inf` because the pre-window was constant. The earlier 0.993
-  was inflated by that degeneracy, not earned by a better ranking.
-- The 100 fault runs are 19 experiment-level label sets repeated across runs;
-  the effective number of distinct causes is much smaller than 100. Confidence
-  intervals over runs understate the uncertainty over causes.
-- The normal-operation graph uses causRCA's ten highest-variation windows.
-  Using all 170 would add mostly constant windows, not excitation; it would not
-  give PCMCI+ more to test.
-- The all-data graph is fault-contaminated and cannot be read as a leakage-free
-  full pipeline.
+  overstates the evidence in a persistent state; the nominal level is not
+  calibrated. This affects the score's magnitude, not the ranking rule.
+- The continuous ancestor subtraction is only as good as the graph. On the
+  discovered graphs, a single reversed edge can demote the true label; the
+  probe and hydraulic losses above are that failure. The expert graph is an
+  upper bound, not a deployable graph.
+- The 100 fault runs are 19 experiment-level label sets (15 distinct tuples)
+  repeated across runs. The clustered interval still has only 19 clusters, and
+  four coolant clusters make the coolant interval narrow while six probe
+  clusters with very different APs make the probe interval wide. The pooled and
+  macro intervals include zero; the honest reading is a tie, not a win.
+- The all-data graph is fault-contaminated and cannot be read as a
+  leakage-free full pipeline.
 - The expert graph is a static DAG of machine logic; the fault labels are the
   manipulated variables, which are not always the graph source. The probe
   mismatch is the clearest case.
+- The manipulated-state convention is benchmark-aligned and costs coolant
+  points; it is reported as a convention, not as the method's headline.
 
 ## Reproduce
 
 ```powershell
 .\.venv\Scripts\python.exe scripts/real_rca.py data/causrca --score type-aware
-.\.venv\Scripts\python.exe scripts/real_rca.py data/causrca  # mean-shift, 0.721
+.\.venv\Scripts\python.exe scripts/real_rca.py data/causrca --score type-aware --json $env:TEMP\real-rca.json
+.\.venv\Scripts\python.exe scripts/real_rca.py data/causrca --score type-aware --no-bootstrap
 .\.venv\Scripts\python.exe scripts/real_rca.py data/causrca --preonset
-.\.venv\Scripts\python.exe scripts/real_rca.py data/causrca --json $env:TEMP\real-rca.json
+.\.venv\Scripts\python.exe scripts/real_rca.py data/causrca --score mean-shift  # degenerate, see above
 ```
+
+The JSON contains `matrix` (per-cell point estimates), `bootstrap` (per-cell
+intervals against TRUE-GRAPH and PCMCI), `published_rows`, and `run_scores`
+(per-run AP@1/AP@3 for every method and convention, tagged with the experiment
+cluster). `run_scores` is the input to the clustered bootstrap, so the interval
+can be recomputed without rerunning discovery.
