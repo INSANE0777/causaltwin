@@ -1,0 +1,26 @@
+{
+  "styleRegionSha256Before": "4fcfc4b2c97121887df2481c2c51745abad13be36c15fc423650afe0c139f21a",
+  "styleRegionSha256After": "4fcfc4b2c97121887df2481c2c51745abad13be36c15fc423650afe0c139f21a",
+  "fileSha256Before": "4c1c2b72698412d9b604e730a41034e6b690ab6faf194aec5b3b91679c84cf7e",
+  "fileSha256After": "09df34be84a1554142a26e98f8c8ef83e5c389f35e2ef06d7c1efbd3a8487eeb",
+  "viewport": "1280x720",
+  "scrollHeight": 6208,
+  "scrollWidth": 1280,
+  "domNodes": {
+    "head": 1400,
+    "work": 1400
+  },
+  "consoleErrors": 0,
+  "externalRequests": 0,
+  "requests": [
+    "file:///C:/SNH/design/causaltwin/index.html"
+  ],
+  "screens": {
+    "hoverPipeline": "design/causaltwin/shots/fix-hover-pipeline.png",
+    "hoverMethod": "design/causaltwin/shots/fix-hover-method.png",
+    "inputAt3s": "design/causaltwin/shots/fix-input-3s.png",
+    "inputValve70": "design/causaltwin/shots/fix-input-valve-70.png",
+    "inputValve80": "design/causaltwin/shots/fix-input-valve-80.png",
+    "navNormal": "design/causaltwin/shots/fix-nav-www.png"
+  }
+}
