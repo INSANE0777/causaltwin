@@ -17,20 +17,34 @@ runs, not only the discovery selection):
   in the top k, and MAP@k follows their ``calculate_apk`` (each true variable
   found adds precision@rank, divided by ``min(len(true), k)``). A strict
   "all labels in top-3" column is reported as well.
-* the anomaly score is ``fault_rca``'s: each channel's mean shift between the
-  pre-fault window and the window ending at ``diagnosis_at``, in pre-fault
-  standard deviations. ``cause_start_at`` and ``diagnosis_at`` come from
-  ``causes.json``. The pre window is 60 s immediately before onset; the post
-  window is at most 60 s ending at diagnosis and never starts before onset.
-  A 500 ms zero-order-hold grid is built with ``tier2_causrca._resample``.
-* the gate is ``Z_MIN = 3.0`` from ``fault_rca``; it is not tuned here.
+* ``cause_start_at`` and ``diagnosis_at`` come from ``causes.json``. The pre
+  window is 60 s immediately before onset; the post window is at most 60 s
+  ending at diagnosis and never starts before onset. A 500 ms zero-order-hold
+  grid is built with ``tier2_causrca._resample``.
+* two anomaly scores share one protocol and one gate, selected by ``--score``:
+  ``mean-shift`` (the default, ``fault_rca``'s) is each channel's mean shift in
+  pre-fault standard deviations; ``type-aware`` classifies each channel by its
+  own pre-fault values. More than two distinct values is continuous and keeps
+  the mean-shift z. At most two is a flag: the occupancy rate of the non-normal
+  level is compared between the two windows by Fisher's exact two-proportion
+  test, and its two-sided p is converted to the equivalent normal z,
+  ``norm.isf(p / 2)``. A gate on that z is a gate on p, so a flag with a large
+  occupancy change can clear the same bar as an analog mean shift.
+* the gate is ``Z_MIN = 3.0`` from ``fault_rca``; it is not tuned here. In
+  ``type-aware`` mode it is stated once as the two-sided nominal level
+  ``ALPHA = 2 * norm.sf(3.0) = 0.0027`` and applied to all three subsystems.
+  The p-to-z conversion is exact (the p-value is Fisher's), not a normal
+  approximation of the two-proportion test.
 * ``graph_root`` is ``fault_rca``'s rule: keep the gated channels, reject any
   with an anomalous ancestor, and among the remaining roots take the one whose
-  descendants carry the most anomaly, then its own |z|. On real data many
+  descendants carry the most anomaly, then its own |z|. In mean-shift mode many
   binary channels have zero pre-fault variance, so a flip gives z = inf and
-  mass = inf; residual ties are broken by the number of anomalous descendants,
+  mass = inf; the type-aware mode replaces those ties with finite exact
+  evidence. Residual ties are broken by the number of anomalous descendants,
   then the earlier first change, then the channel name. This only resolves
-  exact ties; it is not a re-ranking.
+  exact ties; it is not a re-ranking. First change for a flag is the first
+  sample at or after onset that leaves the pre-fault mode; for a continuous
+  channel it is the first sample beyond 3 pre-fault SDs.
 * top-3 is the same ordering truncated to three: gated roots first (by mass,
   descendants, |z|, onset), then the remaining gated channels, then the
   sub-gate channels by |z|. Top-1 is the rule's root, or nothing when the rule
@@ -52,15 +66,19 @@ Graphs
   the earlier first change rather than by name; name order would make the
   baseline pick whichever saturated alarm sorts first (see the report).
 
-A post-hoc score sensitivity replaces the mean-shift score with a
-two-proportion z for binary channels (state-occupancy shift over the episode)
-and the same mean shift for continuous channels. It is not the specified
-protocol; it exists to separate a failure of the score from a failure of the
-graph rule.
+A separate sensitivity check (always computed) uses a normal-approximation
+two-proportion z for flags over the whole episode (onset to diagnosis) and the
+same mean shift for continuous channels. It predates the specified type-aware
+mode and is kept only as a historical comparison; it is not the protocol.
+
+``type-aware`` is the protocol the type classification exists for. Its
+classification is per channel per run, from the pre-fault window only, and the
+per-subsystem counts are reported so the split is auditable.
 
 Usage
 -----
     .\\.venv\\Scripts\\python.exe scripts/real_rca.py data/causrca
+    .\\.venv\\Scripts\\python.exe scripts/real_rca.py data/causrca --score type-aware
     .\\.venv\\Scripts\\python.exe scripts/real_rca.py data/causrca [--json out.json]
 """
 
@@ -77,7 +95,7 @@ from pathlib import Path
 import networkx as nx
 import numpy as np
 import pandas as pd
-from scipy.stats import ConstantInputWarning
+from scipy.stats import ConstantInputWarning, fisher_exact, norm
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -86,6 +104,8 @@ import tier2_causrca as transfer  # noqa: E402
 
 WINDOW_S = 60.0
 Z_MIN = 3.0
+ALPHA = float(2 * norm.sf(Z_MIN))  # two-sided nominal level behind the z gate
+SCORES = ("mean-shift", "type-aware")
 SUBSYSTEMS = (
     ("coolant", "exp_coolant", "coolant"),
     ("hydraulic", "exp_hydraulics", "hydraulics"),
@@ -176,6 +196,69 @@ def _anomaly(frame: pd.DataFrame, start: float, diag: float,
         onset[name] = (float(index[offset + np.where(changed)[0][0]])
                        if changed.any() else float("inf"))
     return scores, onset
+
+
+def _type_aware(frame: pd.DataFrame, start: float, diag: float,
+                window: float = WINDOW_S
+                ) -> tuple[dict[str, float], dict[str, float], dict[str, str]]:
+    """Mean-shift z for continuous channels, exact occupancy z for flags.
+
+    A channel with more than two distinct pre-fault values is continuous and
+    keeps ``_anomaly``'s statistic. A channel with at most two is a flag; the
+    occupancy of its non-normal level (the pre-fault mode) is compared between
+    the windows with Fisher's exact test, and the two-sided p becomes the
+    equivalent normal z. Both are then "how many sigmas would a normal test
+    need for this p", so ``Z_MIN`` gates them on one probability scale.
+    """
+    index = frame.index.to_numpy()
+    pre = frame.loc[(index >= start - window) & (index < start)]
+    post = frame.loc[(index >= max(start, diag - window)) & (index <= diag)]
+    segment = frame.loc[(index >= start) & (index <= diag)]
+    offset = int(np.argmax(index >= start))
+
+    scores: dict[str, float] = {}
+    onset: dict[str, float] = {}
+    kinds: dict[str, str] = {}
+    for name in frame.columns:
+        before = pre[name].to_numpy(float)
+        after = post[name].to_numpy(float)
+        if len(before) < 2 or len(after) < 2:
+            scores[name] = 0.0
+            onset[name] = float("inf")
+            kinds[name] = "sparse"
+            continue
+        values = segment[name].to_numpy(float)
+        levels, counts = np.unique(before, return_counts=True)
+        if len(levels) > 2:
+            kinds[name] = "continuous"
+            sd = float(before.std())
+            delta = abs(float(after.mean() - before.mean()))
+            scores[name] = (0.0 if delta < 1e-12
+                            else (delta / sd if sd > 1e-12 else float("inf")))
+            threshold = 3 * sd if sd > 1e-12 else 1e-12
+            changed = np.abs(values - before.mean()) > threshold
+        else:
+            kinds[name] = "binary"
+            ref = float(levels[int(np.argmax(counts))])
+            pre_off = int(np.count_nonzero(before != ref))
+            post_off = int(np.count_nonzero(after != ref))
+            table = [[len(before) - pre_off, pre_off],
+                     [len(after) - post_off, post_off]]
+            p = float(fisher_exact(table).pvalue)
+            scores[name] = float(norm.isf(p / 2))
+            changed = values != ref
+        onset[name] = (float(index[offset + np.where(changed)[0][0]])
+                       if changed.any() else float("inf"))
+    return scores, onset, kinds
+
+
+def _score(frame: pd.DataFrame, start: float, diag: float, mode: str
+           ) -> tuple[dict[str, float], dict[str, float], dict[str, str]]:
+    """Dispatch the configured anomaly score; kinds are reported for audit."""
+    if mode == "type-aware":
+        return _type_aware(frame, start, diag)
+    scores, onset = _anomaly(frame, start, diag)
+    return scores, onset, {}
 
 
 def _occupancy(frame: pd.DataFrame, start: float, diag: float,
@@ -339,7 +422,7 @@ def _published(clone: Path) -> dict:
 
 
 def _self_check() -> None:
-    """Small invariants for the ranking and causRCA's AP definition."""
+    """Small invariants for the ranking, causRCA's AP, and the score types."""
     scores = {"a": 5.0, "b": 4.0, "c": 6.0}
     onset = {name: 0.0 for name in scores}
     edges = {("a", "b"), ("b", "c")}
@@ -350,13 +433,35 @@ def _self_check() -> None:
     assert top == "c" and ranked[0] == "c"
     assert abs(_apk({"a", "b"}, ["a", "x", "b"], 3) - (1 + 2 / 3) / 2) < 1e-12
 
+    # Type classification and the shared gate, on a 120 s synthetic episode.
+    index = np.arange(0.0, 120.0, 0.5)
+    base = np.tile([0.0, 0.1, 0.2, 0.3], 60)  # 4 distinct: continuous
+    frame = pd.DataFrame({
+        "flag_step": (index >= 60).astype(float),
+        "flag_flat": np.zeros(len(index)),
+        "flag_small": ((index >= 60) & (index < 62.5)).astype(float),
+        "ramp_small": base + 0.05 * (index >= 60),
+        "ramp_big": base + 1.0 * (index >= 60),
+    }, index=index)
+    z, _, kinds = _type_aware(frame, 60.0, 90.0)
+    assert kinds["flag_step"] == kinds["flag_flat"] == "binary"
+    assert kinds["ramp_small"] == kinds["ramp_big"] == "continuous"
+    assert z["flag_step"] >= Z_MIN > z["flag_small"]
+    assert z["flag_flat"] == 0.0
+    assert z["ramp_big"] >= Z_MIN > z["ramp_small"]
+    assert ALPHA == float(2 * norm.sf(Z_MIN))
 
-def run(clone: Path, with_sensitivity: bool = True) -> dict:
+
+def run(clone: Path, with_sensitivity: bool = True,
+        score: str = "mean-shift") -> dict:
     _self_check()
+    if score not in SCORES:
+        raise ValueError(f"unknown score {score!r}; choose from {SCORES}")
     configs, pcmci = transfer._configs(clone)
     expert = nx.read_gml(clone / "data/expert_graph/expert_graph.gml")
     selector = transfer._selector(clone)
-    result: dict = {"subsystems": {}, "published": _published(clone)}
+    result: dict = {"score": score, "subsystems": {},
+                    "published": _published(clone)}
 
     for key, group, _ in SUBSYSTEMS:
         config = configs[key]
@@ -381,6 +486,7 @@ def run(clone: Path, with_sensitivity: bool = True) -> dict:
         label_sizes: dict[int, int] = {}
         label_low = label_absent = label_total = 0
         inf_cells = 0
+        kind_counts: dict[str, int] = {}
         for exp in sorted((clone / "data/dig_twin" / group).glob("exp_*")):
             if not exp.is_dir():
                 continue
@@ -394,8 +500,11 @@ def run(clone: Path, with_sensitivity: bool = True) -> dict:
                 raw = pd.read_csv(next(run_dir.glob("*.csv")))
                 frame = transfer._resample(raw)
                 frame = frame[[name for name in frame.columns if name in nodes]]
-                scores, onset = _anomaly(
-                    frame, causes["cause_start_at"], causes["diagnosis_at"])
+                scores, onset, kinds = _score(
+                    frame, causes["cause_start_at"], causes["diagnosis_at"],
+                    score)
+                for kind in kinds.values():
+                    kind_counts[kind] = kind_counts.get(kind, 0) + 1
                 inf_cells += int(sum(np.isinf(value) for value in scores.values()))
                 for name in labels:
                     label_total += 1
@@ -443,6 +552,7 @@ def run(clone: Path, with_sensitivity: bool = True) -> dict:
                 "below_gate": label_low,
             },
             "inf_cells": inf_cells,
+            "channel_types": kind_counts,
             "cells": sum(len(run["pred"]) for run in rows["baseline"]),
             "metrics": {method: _metric(run_rows)
                         for method, run_rows in rows.items()},
@@ -487,8 +597,11 @@ def _row(label: str, metric: dict) -> str:
 
 
 def print_result(result: dict) -> None:
-    print("causRCA attribution | labels = manipulatedVars | gate z >= 3.0 | "
-          f"window {WINDOW_S:.0f} s")
+    gate = "z >= 3.0"
+    if result["score"] == "type-aware":
+        gate = f"z >= 3.0 (exact p <= {ALPHA:.4f}, two-sided)"
+    print(f"causRCA attribution | labels = manipulatedVars | "
+          f"score {result['score']} | gate {gate} | window {WINDOW_S:.0f} s")
     print("\nsubsystem  method                   n   top1   top3  MAP@1  MAP@3  strict@3")
     print("-" * 78)
     for key, _, _ in SUBSYSTEMS:
@@ -519,7 +632,9 @@ def print_result(result: dict) -> None:
         print(f"  {key:9s} labels {coverage['instances']:3d}, absent "
               f"{coverage['absent_from_scorable']:2d}, below gate "
               f"{coverage['below_gate']:3d}; inf scores "
-              f"{entry['inf_cells']:3d}/{entry['cells']:3d}")
+              f"{entry['inf_cells']:3d}/{entry['cells']:3d}"
+              + (f"; channel types {entry['channel_types']}"
+                 if entry["channel_types"] else ""))
 
     published = result["published"]
     if published:
@@ -552,6 +667,8 @@ def main(argv=None) -> int:
     parser.add_argument("clone", type=Path, help="path to the causRCA clone")
     parser.add_argument("--json", type=Path, default=None)
     parser.add_argument("--no-sensitivity", action="store_true")
+    parser.add_argument("--score", choices=SCORES, default="mean-shift",
+                        help="anomaly score; type-aware is the specified protocol")
     parser.add_argument("--preonset", action="store_true",
                         help="also report edges learned on pre-injection normal data")
     args = parser.parse_args(argv)
@@ -561,7 +678,8 @@ def main(argv=None) -> int:
         return 2
 
     warnings.simplefilter("ignore", ConstantInputWarning)
-    result = run(clone, with_sensitivity=not args.no_sensitivity)
+    result = run(clone, with_sensitivity=not args.no_sensitivity,
+                 score=args.score)
     print_result(result)
     if args.preonset:
         configs, pcmci = transfer._configs(clone)
@@ -572,6 +690,7 @@ def main(argv=None) -> int:
     if args.json:
         args.json.parent.mkdir(parents=True, exist_ok=True)
         serial = {
+            "score": result["score"],
             "pooled": result["pooled"],
             "pooled_single": result["pooled_single"],
             "pooled_sensitivity": result["pooled_sensitivity"],
