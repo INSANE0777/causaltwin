@@ -66,6 +66,25 @@ We ran the same PCMCI+ configuration on [causRCA](https://github.com/causalgraph
 
 Protocol, SHD conventions, and the exact replication: `docs/tier2-causrca.md`.
 
+### Root cause on 100 real labelled faults
+
+causRCA ships a labelled caused variable per fault run, so the attribution rule — the one that scores 60/60 on the synthetic faults — can be tested against real machinery.
+
+| pipeline | Coolant | Hydraulic | Probe | **Pooled MAP@3** |
+|---|---:|---:|---:|---:|
+| ours, **expert** graph | 0.993 | 0.943 | 0.252 | **0.721** |
+| causRCA TRUE-GRAPH (published) | 1.000 | 0.744 | 0.583 | 0.753 |
+| ours, **discovered** graph (all data) | 0.907 | 0.694 | 0.252 | 0.597 |
+| ours, **discovered** graph (normal operation) | 0.580 | 0.638 | 0.252 | 0.492 |
+| ours, most-anomalous-channel baseline | — | — | — | 0.492 |
+| causRCA PCMCI (published) | 0.559 | 0.375 | 0.206 | 0.363 |
+
+**The attribution transfers; the discovery does not.** With the expert graph our rule is within three points of causRCA's own TRUE-GRAPH pipeline pooled, and **better on hydraulic by 20 points**. With the graph we discover from normal operation it collapses to the correlation baseline — because that data yields **0 / 0 / 3 edges**: ten real windows have 1–3 varying channels, so there is almost nothing to discover from.
+
+Two failures are specific rather than general. **Probe** scores 0.252 against their 0.583: every probe label is a binary occupancy flag whose pre-fault SD is ~0.5, so even a large change is ~1σ and the 3σ gate never fires — all 42 probe label instances are sub-threshold, and the rule attributes to the analog sensor child instead. And causRCA labels the **manipulated state**, while our rule answers "which source best explains the anomaly": with an occupancy-aware score the expert graph still reaches only 41% top-1 because it prefers the valve ancestor over the labelled position state.
+
+Protocol, label handling and the full confusion: `docs/real-rca.md`.
+
 ## What this does not do
 
 - **The plant was rebuilt to be discoverable:** every edge is lagged, the risk index is linear, and the latent is white. `precision 1.00` is partly a property of that design, not of the method alone. The relaxation ladder measures how much: the method holds at φ = 0.98 (median precision 0.842, zero reverse edges over 20 seeds — which **falsifies our earlier justification** for capping φ at 0.85), at T = 500, and down to a true edge's |partial correlation| of 0.10, but only 10 of 20 seeds pass at that last level. What *is* required: a white latent. At φ = 0.98 the latent drops median precision to 0.762 and passes 7 of 20.
