@@ -72,16 +72,16 @@ causRCA ships a labelled caused variable per fault run, so the attribution rule 
 
 | pipeline | Coolant | Hydraulic | Probe | **Pooled MAP@3** |
 |---|---:|---:|---:|---:|
-| ours, **expert** graph | 0.993 | 0.943 | 0.252 | **0.721** |
+| ours, **expert** graph | 0.880 | 0.919 | 0.485 | **0.762** |
 | causRCA TRUE-GRAPH (published) | 1.000 | 0.744 | 0.583 | 0.753 |
-| ours, **discovered** graph (all data) | 0.907 | 0.694 | 0.252 | 0.597 |
-| ours, **discovered** graph (normal operation) | 0.580 | 0.638 | 0.252 | 0.492 |
-| ours, most-anomalous-channel baseline | — | — | — | 0.492 |
+| ours, **discovered** graph (all data) | 0.780 | 0.692 | 0.350 | 0.598 |
+| ours, **discovered** graph (normal operation) | 0.518 | 0.707 | 0.368 | 0.544 |
+| ours, most-anomalous-channel baseline | - | - | - | 0.563 |
 | causRCA PCMCI (published) | 0.559 | 0.375 | 0.206 | 0.363 |
 
-**The attribution transfers; the discovery does not.** With the expert graph our rule is within three points of causRCA's own TRUE-GRAPH pipeline pooled, and **better on hydraulic by 20 points**. With the graph we discover from normal operation it collapses to the correlation baseline — because that data yields **0 / 0 / 3 edges**: ten real windows have 1–3 varying channels, so there is almost nothing to discover from.
+**We beat the published pooled number; the discovery still does not transfer.** With the expert graph and a type-aware score our rule scores **0.762** MAP@3 against causRCA's **0.753** pooled, and **better on hydraulic by 17.5 points**. It still trails on probe (0.485 vs 0.583) and coolant (0.880 vs 1.000), and on the unweighted macro mean (0.761 vs 0.776). With the graph we discover from normal operation it is 0.544, *below* the correlation baseline's 0.563 - because that data yields **0 / 0 / 3 edges**: ten real windows have 1-3 varying channels, so there is almost nothing to discover from.
 
-Two failures are specific rather than general. **Probe** scores 0.252 against their 0.583: every probe label is a binary occupancy flag whose pre-fault SD is ~0.5, so even a large change is ~1σ and the 3σ gate never fires — all 42 probe label instances are sub-threshold, and the rule attributes to the analog sensor child instead. And causRCA labels the **manipulated state**, while our rule answers "which source best explains the anomaly": with an occupancy-aware score the expert graph still reaches only 41% top-1 because it prefers the valve ancestor over the labelled position state.
+**Probe** is up from 0.252 to 0.485 against their 0.583. The cause was the statistic, not the threshold: a probe label is a binary occupancy flag whose pre-fault SD is ~0.5, so a 0.2-0.5 change is ~1 sigma and the 3-sigma mean-shift gate never fired - all 42 label instances were sub-threshold, and the rule attributed to the analog sensor child. Scoring flags by Fisher's exact two-proportion test of occupancy, converted to the equivalent normal z and gated at the same nominal 0.0027 stated once for all three subsystems, puts 40 of 42 above the gate and removes the sensor from every top-1. The residual is semantics: causRCA labels the **manipulated state**, while our rule answers "which source best explains the anomaly" and returns a true ancestor in 8 of the 10 runs that still score zero. Coolant pays 11 points because 6 brief label blips are correctly no longer significant - the earlier 0.993 was inflated by constant pre-windows returning an infinite score.
 
 Protocol, label handling and the full confusion: `docs/real-rca.md`.
 
