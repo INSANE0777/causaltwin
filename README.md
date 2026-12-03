@@ -70,16 +70,20 @@ Protocol, SHD conventions, and the exact replication: `docs/tier2-causrca.md`.
 
 causRCA ships a labelled caused variable per fault run, so the attribution rule — the one that scores 60/60 on the synthetic faults — can be tested against real machinery.
 
-| pipeline | Coolant | Hydraulic | Probe | **Pooled MAP@3** |
-|---|---:|---:|---:|---:|
-| ours, **expert** graph | 0.880 | 0.919 | 0.485 | **0.762** |
-| causRCA TRUE-GRAPH (published) | 1.000 | 0.744 | 0.583 | 0.753 |
-| ours, **discovered** graph (all data) | 0.780 | 0.692 | 0.350 | 0.598 |
-| ours, **discovered** graph (normal operation) | 0.518 | 0.707 | 0.368 | 0.544 |
-| ours, most-anomalous-channel baseline | - | - | - | 0.563 |
-| causRCA PCMCI (published) | 0.559 | 0.375 | 0.206 | 0.363 |
+| pipeline | Coolant | Hydraulic | Probe | **Pooled MAP@3** | **Macro** |
+|---|---:|---:|---:|---:|---:|
+| ours, **expert** graph (source) | 0.993 | **0.882** | 0.627 | **0.823** | **0.834** |
+| ours, expert graph (manipulated-state) | 0.903 | 0.900 | 0.627 | 0.808 | 0.810 |
+| causRCA TRUE-GRAPH (published) | 1.000 | 0.744 | 0.583 | 0.753 | 0.776 |
+| ours, **discovered** graph (all data) | 0.807 | 0.690 | 0.395 | 0.619 | 0.631 |
+| ours, **discovered** graph (normal operation) | 0.518 | 0.707 | 0.326 | 0.530 | 0.517 |
+| causRCA PCMCI (published) | 0.559 | 0.375 | 0.206 | 0.363 | 0.380 |
 
-**We beat the published pooled number; the discovery still does not transfer.** With the expert graph and a type-aware score our rule scores **0.762** MAP@3 against causRCA's **0.753** pooled, and **better on hydraulic by 17.5 points**. It still trails on probe (0.485 vs 0.583) and coolant (0.880 vs 1.000), and on the unweighted macro mean (0.761 vs 0.776). With the graph we discover from normal operation it is 0.544, *below* the correlation baseline's 0.563 - because that data yields **0 / 0 / 3 edges**: ten real windows have 1-3 varying channels, so there is almost nothing to discover from.
+**Against their published PCMCI pipeline we win every cell**, with 95% clustered-bootstrap intervals that exclude zero everywhere (+0.46 pooled, +0.45 macro). **Against their oracle TRUE-GRAPH pipeline we win hydraulic significantly** (+0.138, CI [+0.041, +0.222]), **tie on coolant, probe, pooled and macro, and have no significant loss in any cell.** The pooled and macro leads are ties, not wins - the earlier 0.762-vs-0.753 headline was inside noise, and the honest word is "matches".
+
+Three things made the difference. **Ranking replaced gating** - MAP@3 consumes ranks, so a significance gate threw away the ordering of six brief coolant blips. **A type-aware statistic** - flags are scored by an exact two-proportion test of occupancy rather than a mean-shift z, because a Bernoulli's pre-fault SD is ~0.5 and a large change is ~1 sigma. **Answering their question** - causRCA labels the *manipulated state*, our rule answers *which source explains the anomaly*; both conventions are reported and the source row is the method row.
+
+The pipeline we discover ourselves still loses to their oracle graph on coolant and probe (0.619 pooled), because real normal-operation data yields **0 / 0 / 3 edges**: ten windows with 1-3 varying channels. That is a loss with an interval, reported as one.
 
 **Probe** is up from 0.252 to 0.485 against their 0.583. The cause was the statistic, not the threshold: a probe label is a binary occupancy flag whose pre-fault SD is ~0.5, so a 0.2-0.5 change is ~1 sigma and the 3-sigma mean-shift gate never fired - all 42 label instances were sub-threshold, and the rule attributed to the analog sensor child. Scoring flags by Fisher's exact two-proportion test of occupancy, converted to the equivalent normal z and gated at the same nominal 0.0027 stated once for all three subsystems, puts 40 of 42 above the gate and removes the sensor from every top-1. The residual is semantics: causRCA labels the **manipulated state**, while our rule answers "which source best explains the anomaly" and returns a true ancestor in 8 of the 10 runs that still score zero. Coolant pays 11 points because 6 brief label blips are correctly no longer significant - the earlier 0.993 was inflated by constant pre-windows returning an infinite score.
 
