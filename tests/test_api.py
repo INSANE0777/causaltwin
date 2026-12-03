@@ -131,6 +131,13 @@ def test_graph_reports_scores_and_edges(client):
     assert late["valve_pos->pressure"] == pytest.approx(0.9738, abs=1e-3)
 
 
+def test_twin_serves_the_design_page(client):
+    response = client.get("/twin")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert "CAUSALTWIN" in response.text
+
+
 def test_whatif_is_fast(client):
     # AC-13 is a claim about the *computation*, so measure CPU time: wall-clock
     # under a loaded machine measures the scheduler, not the algorithm, and this
