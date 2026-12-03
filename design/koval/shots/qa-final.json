@@ -1,0 +1,190 @@
+{
+  "390": {
+    "innerW": 390,
+    "scrollW": 390,
+    "clientW": 390,
+    "scrollH": 7935,
+    "nativeScrollbar": 0,
+    "sections": [
+      796,
+      1720,
+      2530,
+      2045,
+      796
+    ],
+    "menuToggle": true,
+    "drawerDisplay": "none",
+    "lenis": true,
+    "rail": false,
+    "errors": [],
+    "externalRequests": []
+  },
+  "768": {
+    "innerW": 768,
+    "scrollW": 768,
+    "clientW": 768,
+    "scrollH": 6537,
+    "nativeScrollbar": 0,
+    "sections": [
+      660,
+      1275,
+      2684,
+      1194,
+      664
+    ],
+    "menuToggle": false,
+    "drawerDisplay": "none",
+    "lenis": true,
+    "rail": false,
+    "errors": [],
+    "externalRequests": []
+  },
+  "1024": {
+    "innerW": 1024,
+    "scrollW": 1024,
+    "clientW": 1024,
+    "scrollH": 6069,
+    "nativeScrollbar": 0,
+    "sections": [
+      652,
+      1275,
+      2216,
+      1121,
+      652
+    ],
+    "menuToggle": false,
+    "drawerDisplay": "none",
+    "lenis": true,
+    "rail": true,
+    "errors": [],
+    "externalRequests": []
+  },
+  "1280": {
+    "innerW": 1280,
+    "scrollW": 1280,
+    "clientW": 1280,
+    "scrollH": 6208,
+    "nativeScrollbar": 0,
+    "sections": [
+      644,
+      1334,
+      2234,
+      1189,
+      644
+    ],
+    "menuToggle": false,
+    "drawerDisplay": "none",
+    "lenis": true,
+    "rail": true,
+    "errors": [],
+    "externalRequests": []
+  },
+  "1440": {
+    "innerW": 1440,
+    "scrollW": 1440,
+    "clientW": 1440,
+    "scrollH": 6224,
+    "nativeScrollbar": 0,
+    "sections": [
+      644,
+      1350,
+      2234,
+      1189,
+      644
+    ],
+    "menuToggle": false,
+    "drawerDisplay": "none",
+    "lenis": true,
+    "rail": true,
+    "errors": [],
+    "externalRequests": []
+  },
+  "1728": {
+    "innerW": 1728,
+    "scrollW": 1728,
+    "clientW": 1728,
+    "scrollH": 6258,
+    "nativeScrollbar": 0,
+    "sections": [
+      644,
+      1390,
+      2212,
+      1201,
+      647
+    ],
+    "menuToggle": false,
+    "drawerDisplay": "none",
+    "lenis": true,
+    "rail": true,
+    "errors": [],
+    "externalRequests": []
+  },
+  "drawer": {
+    "open": {
+      "menu": "open",
+      "display": "flex",
+      "scrollW": 390,
+      "innerW": 390
+    },
+    "closed": {
+      "menu": "",
+      "expanded": "false",
+      "scrollW": 390
+    }
+  },
+  "reduced": {
+    "lenis": false,
+    "entering": null,
+    "scrollW": 1280,
+    "innerW": 1280,
+    "h": 6121,
+    "visibleText": "makes the next step legible.",
+    "errors": []
+  },
+  "cls": {
+    "samples": 24,
+    "maxDelta": 0,
+    "first": {
+      "t": 194,
+      "claim": [
+        80,
+        200,
+        828,
+        72
+      ],
+      "action": [
+        80,
+        377.11,
+        1120,
+        88
+      ],
+      "vow": [
+        80,
+        602.22,
+        1120,
+        85.78
+      ]
+    },
+    "last": {
+      "t": 2700,
+      "claim": [
+        80,
+        200,
+        828,
+        72
+      ],
+      "action": [
+        80,
+        377.11,
+        1120,
+        88
+      ],
+      "vow": [
+        80,
+        602.22,
+        1120,
+        85.78
+      ]
+    }
+  }
+}
