@@ -5446,6 +5446,8 @@ section:not(#graph)>.section-head:before,.site-footer>.section-head:before{conte
 
   function pct(v) { return (Number(v) * 100).toFixed(1); }
   function pct2(v) { return (Number(v) * 100).toFixed(2); }
+  // A realised risk that rounds to 0.0% reads as zero; keep significant digits below 0.1.
+  function pctSmall(v) { var n = Number(v) * 100; return n !== 0 && Math.abs(n) < 0.1 ? n.toPrecision(2).replace(/e.*/, '') : n.toFixed(1); }
   function money(v) { var n = Number(v); return Number.isInteger(n) ? String(n) : n.toFixed(2); }
   function valve(v) { var n = Number(v); return Number.isInteger(n) ? String(n) : n.toFixed(1); }
   function ratio(v) { return String(Number(Number(v).toFixed(2))); }
@@ -5537,7 +5539,7 @@ section:not(#graph)>.section-head:before,.site-footer>.section-head:before{conte
 
   function showRealised(res) {
     if (res.baseline_realised_risk == null || res.cost_ratio == null) return;
-    var line = 'realised ' + pct(res.realised_risk) + '% · baseline ' + pct(res.baseline_realised_risk) +
+    var line = 'realised ' + pct(res.realised_risk) + '% · baseline ' + pctSmall(res.baseline_realised_risk) +
       '% · ' + ratio(res.cost_ratio) + '× cost';
     forms.forEach(function (form) {
       var note = form.querySelector('.url-field__note');
