@@ -1,0 +1,398 @@
+{
+  "config": {
+    "sizes": [
+      12,
+      24,
+      48,
+      96
+    ],
+    "seeds": [
+      11,
+      22,
+      33
+    ],
+    "T": 3000,
+    "burn_in": 500,
+    "tau_max": 2,
+    "method": "PCMCI+ via core.discover.run (pc_alpha=0.05)",
+    "cond_ind_test": "ParCorr",
+    "mean_in_degree": 1.5,
+    "lag1_prob": 0.75,
+    "coef_range": [
+      0.4,
+      0.8
+    ],
+    "usable_gate": 0.8,
+    "timeout_s": 300.0,
+    "started": "2026-12-05T00:27:24",
+    "platform": "win32"
+  },
+  "runs": [
+    {
+      "n": 12,
+      "seed": 11,
+      "n_edges": 22,
+      "spectral_radius": 0.0,
+      "seconds": 0.8398960000049556,
+      "precision": 0.8461538461538461,
+      "recall": 1.0,
+      "recall_incl_skeleton": 1.0,
+      "shd": 4,
+      "shd_all": 7,
+      "found_edges": 26,
+      "n_truth": 22,
+      "timeout": false
+    },
+    {
+      "n": 12,
+      "seed": 22,
+      "n_edges": 14,
+      "spectral_radius": 0.0,
+      "seconds": 0.8788390999980038,
+      "precision": 0.7,
+      "recall": 1.0,
+      "recall_incl_skeleton": 1.0,
+      "shd": 6,
+      "shd_all": 9,
+      "found_edges": 20,
+      "n_truth": 14,
+      "timeout": false
+    },
+    {
+      "n": 12,
+      "seed": 33,
+      "n_edges": 19,
+      "spectral_radius": 0.0,
+      "seconds": 0.7288602000044193,
+      "precision": 0.7916666666666666,
+      "recall": 1.0,
+      "recall_incl_skeleton": 1.0,
+      "shd": 5,
+      "shd_all": 6,
+      "found_edges": 24,
+      "n_truth": 19,
+      "timeout": false
+    },
+    {
+      "n": 24,
+      "seed": 11,
+      "n_edges": 38,
+      "spectral_radius": 0.0,
+      "seconds": 10.317702599990298,
+      "precision": 0.6129032258064516,
+      "recall": 1.0,
+      "recall_incl_skeleton": 1.0,
+      "shd": 24,
+      "shd_all": 29,
+      "found_edges": 62,
+      "n_truth": 38,
+      "timeout": false
+    },
+    {
+      "n": 24,
+      "seed": 22,
+      "n_edges": 47,
+      "spectral_radius": 0.0,
+      "seconds": 12.61300779999874,
+      "precision": 0.7704918032786885,
+      "recall": 1.0,
+      "recall_incl_skeleton": 1.0,
+      "shd": 14,
+      "shd_all": 22,
+      "found_edges": 61,
+      "n_truth": 47,
+      "timeout": false
+    },
+    {
+      "n": 24,
+      "seed": 33,
+      "n_edges": 38,
+      "spectral_radius": 0.0,
+      "seconds": 11.099784100006218,
+      "precision": 0.7307692307692307,
+      "recall": 1.0,
+      "recall_incl_skeleton": 1.0,
+      "shd": 14,
+      "shd_all": 18,
+      "found_edges": 52,
+      "n_truth": 38,
+      "timeout": false
+    },
+    {
+      "n": 48,
+      "seed": 11,
+      "n_edges": 74,
+      "spectral_radius": 0.0,
+      "seconds": 103.69732849999855,
+      "precision": 0.5034013605442177,
+      "recall": 1.0,
+      "recall_incl_skeleton": 1.0,
+      "shd": 73,
+      "shd_all": 106,
+      "found_edges": 147,
+      "n_truth": 74,
+      "timeout": false
+    },
+    {
+      "n": 48,
+      "seed": 22,
+      "n_edges": 85,
+      "spectral_radius": 0.0,
+      "seconds": 92.3428555999999,
+      "precision": 0.5704697986577181,
+      "recall": 1.0,
+      "recall_incl_skeleton": 1.0,
+      "shd": 64,
+      "shd_all": 97,
+      "found_edges": 149,
+      "n_truth": 85,
+      "timeout": false
+    },
+    {
+      "n": 48,
+      "seed": 33,
+      "n_edges": 84,
+      "spectral_radius": 0.0,
+      "seconds": 72.14303850001306,
+      "precision": 0.6176470588235294,
+      "recall": 1.0,
+      "recall_incl_skeleton": 1.0,
+      "shd": 52,
+      "shd_all": 92,
+      "found_edges": 136,
+      "n_truth": 84,
+      "timeout": false
+    },
+    {
+      "n": 96,
+      "seed": 11,
+      "n_edges": 134,
+      "spectral_radius": 0.0,
+      "timeout": true,
+      "seconds": 301.67200000000594
+    },
+    {
+      "n": 96,
+      "seed": 22,
+      "n_edges": 156,
+      "spectral_radius": 0.0,
+      "timeout": true,
+      "seconds": 301.6100000000006
+    },
+    {
+      "n": 96,
+      "seed": 33,
+      "n_edges": 144,
+      "spectral_radius": 0.0,
+      "timeout": true,
+      "seconds": 301.32799999999406
+    }
+  ],
+  "summary": {
+    "12": {
+      "n_runs": 3,
+      "n_timeout": 0,
+      "n_edges": {
+        "median": 19.0,
+        "min": 14.0,
+        "max": 22.0,
+        "mean": 18.333333333333332
+      },
+      "spectral_radius": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "mean": 0.0
+      },
+      "seconds": {
+        "median": 0.8398960000049556,
+        "min": 0.7288602000044193,
+        "max": 0.8788390999980038,
+        "mean": 0.8158651000024596
+      },
+      "seconds_completed": {
+        "median": 0.8398960000049556,
+        "min": 0.7288602000044193,
+        "max": 0.8788390999980038,
+        "mean": 0.8158651000024596
+      },
+      "precision": {
+        "median": 0.7916666666666666,
+        "min": 0.7,
+        "max": 0.8461538461538461,
+        "mean": 0.7792735042735042
+      },
+      "recall": {
+        "median": 1.0,
+        "min": 1.0,
+        "max": 1.0,
+        "mean": 1.0
+      },
+      "shd": {
+        "median": 5.0,
+        "min": 4.0,
+        "max": 6.0,
+        "mean": 5.0
+      },
+      "found_edges": {
+        "median": 24.0,
+        "min": 20.0,
+        "max": 26.0,
+        "mean": 23.333333333333332
+      }
+    },
+    "24": {
+      "n_runs": 3,
+      "n_timeout": 0,
+      "n_edges": {
+        "median": 38.0,
+        "min": 38.0,
+        "max": 47.0,
+        "mean": 41.0
+      },
+      "spectral_radius": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "mean": 0.0
+      },
+      "seconds": {
+        "median": 11.099784100006218,
+        "min": 10.317702599990298,
+        "max": 12.61300779999874,
+        "mean": 11.343498166665086
+      },
+      "seconds_completed": {
+        "median": 11.099784100006218,
+        "min": 10.317702599990298,
+        "max": 12.61300779999874,
+        "mean": 11.343498166665086
+      },
+      "precision": {
+        "median": 0.7307692307692307,
+        "min": 0.6129032258064516,
+        "max": 0.7704918032786885,
+        "mean": 0.704721419951457
+      },
+      "recall": {
+        "median": 1.0,
+        "min": 1.0,
+        "max": 1.0,
+        "mean": 1.0
+      },
+      "shd": {
+        "median": 14.0,
+        "min": 14.0,
+        "max": 24.0,
+        "mean": 17.333333333333332
+      },
+      "found_edges": {
+        "median": 61.0,
+        "min": 52.0,
+        "max": 62.0,
+        "mean": 58.333333333333336
+      }
+    },
+    "48": {
+      "n_runs": 3,
+      "n_timeout": 0,
+      "n_edges": {
+        "median": 84.0,
+        "min": 74.0,
+        "max": 85.0,
+        "mean": 81.0
+      },
+      "spectral_radius": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "mean": 0.0
+      },
+      "seconds": {
+        "median": 92.3428555999999,
+        "min": 72.14303850001306,
+        "max": 103.69732849999855,
+        "mean": 89.39440753333717
+      },
+      "seconds_completed": {
+        "median": 92.3428555999999,
+        "min": 72.14303850001306,
+        "max": 103.69732849999855,
+        "mean": 89.39440753333717
+      },
+      "precision": {
+        "median": 0.5704697986577181,
+        "min": 0.5034013605442177,
+        "max": 0.6176470588235294,
+        "mean": 0.5638394060084884
+      },
+      "recall": {
+        "median": 1.0,
+        "min": 1.0,
+        "max": 1.0,
+        "mean": 1.0
+      },
+      "shd": {
+        "median": 64.0,
+        "min": 52.0,
+        "max": 73.0,
+        "mean": 63.0
+      },
+      "found_edges": {
+        "median": 147.0,
+        "min": 136.0,
+        "max": 149.0,
+        "mean": 144.0
+      }
+    },
+    "96": {
+      "n_runs": 3,
+      "n_timeout": 3,
+      "n_edges": {
+        "median": 144.0,
+        "min": 134.0,
+        "max": 156.0,
+        "mean": 144.66666666666666
+      },
+      "spectral_radius": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "mean": 0.0
+      },
+      "seconds": {
+        "median": 301.6100000000006,
+        "min": 301.32799999999406,
+        "max": 301.67200000000594,
+        "mean": 301.53666666666686
+      },
+      "seconds_completed": null,
+      "precision": null,
+      "recall": null,
+      "shd": null,
+      "found_edges": null
+    }
+  },
+  "fit": {
+    "exponent": 3.3903229195670783,
+    "intercept": -8.521976475714858,
+    "r2": 0.9967781243883206,
+    "points": [
+      {
+        "n": 12,
+        "seconds": 0.8398960000049556
+      },
+      {
+        "n": 24,
+        "seconds": 11.099784100006218
+      },
+      {
+        "n": 48,
+        "seconds": 92.3428555999999
+      }
+    ],
+    "censored": [
+      96
+    ]
+  }
+}
