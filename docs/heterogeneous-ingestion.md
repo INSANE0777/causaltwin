@@ -111,7 +111,11 @@ event node. `physical` precision (event edges excluded) is 0.583 for C and
 0.609 for D. `SHD` is `shd_directed`; `SHD all` adds indeterminate and skeleton
 claims. A's `SHD all = 2` is the two unresolved contemporaneous links
 (`compressor_duty` - `filter_clog` and `risk_index` - `vibration`); the
-README's "3 all" does not reproduce under this checkout's scorer and is
+README's "3 all" is the app's **T = 3000** run; at T = 4000 the same seed gives 2
+indeterminate pairs, and both are correct for their own trace length - verified
+by scoring both lengths directly (`T=3000` -> `shd_all 3`, `prec_all 0.842`;
+`T=4000` -> `shd_all 2`, `prec_all 0.889`). It is a length difference, not a
+scorer defect, and the README quotes the app's length.
 pre-existing, not an effect of this work.
 
 The fault trace is harder than the stationary one for reasons unrelated to
