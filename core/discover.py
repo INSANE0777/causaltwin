@@ -20,6 +20,15 @@ count toward skeleton-inclusive recall, never toward directed precision or
 recall. `o-o`/`x-x` are indeterminate and count as errors in
 `precision_including_indeterminate`. `<->` claims latent confounding, scored
 against the single declared pair.
+
+Heterogeneous input is optional and off by default. `run(..., events=...)`
+adds one step indicator per event type (see `event_channels`), and
+`run(..., type_aware=True)` swaps ParCorr for `TypeAwareParCorr`, which uses
+Fisher's exact two-proportion test for a binary-binary pair. Neither argument
+is used by the shipped call sites, so `run(rows)` is unchanged. On the plant
+no channel has fewer than three distinct values, so the type-aware branch never
+fires; the assertion in `scripts/heterogeneous_ingestion.py` checks that the
+graph is identical with and without it.
 """
 
 from __future__ import annotations
@@ -28,6 +37,7 @@ from dataclasses import dataclass, field
 from itertools import combinations
 
 import numpy as np
+from scipy.stats import fisher_exact, norm
 from tigramite.data_processing import DataFrame
 from tigramite.independence_tests.parcorr import ParCorr
 from tigramite.lpcmci import LPCMCI
@@ -109,6 +119,118 @@ def _series(rows: list[dict[str, float]],
     return [names[i] for i in keep], data[:, keep]
 
 
+def channel_kind(values) -> str:
+    """Classify a channel by its distinct values in the fit window.
+
+    At most two distinct values is binary (a flag or indicator); more is
+    continuous. This is the classification `scripts/real_rca.py` uses for its
+    type-aware anomaly score; it lives here so discovery can apply the same
+    definition without importing a script.
+    """
+    values = np.asarray(values, dtype=float)
+    values = values[np.isfinite(values)]
+    return "binary" if np.unique(values).size <= 2 else "continuous"
+
+
+def two_proportion_z(table) -> float:
+    """Exact two-proportion test of a 2x2 table, as a signed normal z.
+
+    Fisher's exact two-sided p is converted to the equivalent normal z,
+    ``norm.isf(p / 2)``, so a caller that gates on ``PC_ALPHA`` tests the
+    exact p at that nominal level. The sign is the direction of the difference
+    in the second column's proportions; it is zero when the p is one.
+    """
+    table = np.asarray(table, dtype=int)
+    if table.shape != (2, 2):
+        raise ValueError(f"expected a 2x2 table, got {table.shape}")
+    if np.any(table.sum(axis=0) == 0) or np.any(table.sum(axis=1) == 0):
+        return 0.0
+    p = float(fisher_exact(table).pvalue)
+    z = float(norm.isf(p / 2.0))
+    n0, n1 = table[0].sum(), table[1].sum()
+    delta = table[0, 1] / n0 - table[1, 1] / n1
+    return z if delta >= 0 else -z
+
+
+def _two_by_two(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """Counts of the two binary channels' levels, levels in sorted order."""
+    levels_x, levels_y = np.unique(x), np.unique(y)
+    return np.array([[np.count_nonzero((x == a) & (y == b)) for b in levels_y]
+                     for a in levels_x])
+
+
+class TypeAwareParCorr(ParCorr):
+    """ParCorr, with the exact two-proportion test for a binary-binary pair.
+
+    A channel with at most two distinct values in the fit window is binary and
+    ParCorr's Student-t reference, which assumes linear-Gaussian data, is then
+    wrong. For a pair with two binary endpoints and no conditions, the test is
+    Fisher's exact 2x2 on the two channels; its two-sided p is turned into the
+    equivalent normal z and returned as the p-value, so PCMCI's ``pc_alpha``
+    gate is unchanged. Conditional tests keep ParCorr: an exact two-proportion
+    test has no continuous-conditioning analogue, and inventing one would be a
+    different method.
+    """
+
+    def _get_p_value(self, val, array, xyz, T, dim,
+                     data_type=None, sig_override=None):
+        # No conditions: rows are exactly X and Y. A condition that was
+        # removed as constant leaves the same two useful rows and carries no
+        # information, so it is also safe to test exactly.
+        if array.shape[0] == 2:
+            x, y = array[0], array[1]
+            if (channel_kind(x) == "binary" and channel_kind(y) == "binary"
+                    and np.unique(x).size == 2 and np.unique(y).size == 2):
+                z = two_proportion_z(_two_by_two(x, y))
+                return float(2.0 * norm.sf(abs(z)))
+        return super()._get_p_value(
+            val, array, xyz, T, dim, data_type, sig_override)
+
+
+def event_channels(rows: list[dict[str, float]], events: list[dict],
+                   t0: int = 1) -> tuple[list[str], np.ndarray]:
+    """One step indicator per event type, aligned to `rows`.
+
+    Row i is the sample at ``t0 + i``. The indicator is 0 before the event's
+    ``t`` and 1 from that row onward. A step, not a fixed-width pulse: a fault
+    onset is a regime change that persists, and a pulse would add a width to
+    tune. A narrow pulse would also be constant for almost the whole trace,
+    which ParCorr handles badly (see the module note in
+    ``docs/heterogeneous-ingestion.md``).
+
+    The trace is not modified; `events` may be empty, in which case there are
+    no columns. Event types are sorted so the column order is deterministic.
+    """
+    for event in events:
+        if "t" not in event or "type" not in event:
+            raise ValueError(f"event needs 't' and 'type': {event!r}")
+    types = sorted({str(event["type"]) for event in events})
+    if not types:
+        return [], np.zeros((len(rows), 0))
+    data = np.zeros((len(rows), len(types)))
+    for j, kind in enumerate(types):
+        for event in events:
+            if str(event["type"]) == kind:
+                start = max(0, int(event["t"]) - int(t0))
+                data[start:, j] = 1.0
+    return types, data
+
+
+def _with_event_channels(rows: list[dict[str, float]], events: list[dict],
+                         t0: int = 1) -> tuple[list[dict[str, float]], list[str]]:
+    names, data = event_channels(rows, events, t0)
+    if not names:
+        return rows, names
+    clash = [name for name in names if name in rows[0]]
+    if clash:
+        raise ValueError(f"event names collide with channels: {clash}")
+    out = [dict(row) for row in rows]
+    for j, name in enumerate(names):
+        for i, row in enumerate(out):
+            row[name] = float(data[i, j])
+    return out, names
+
+
 def _extract(graph: np.ndarray, values: np.ndarray, names: list[str]) -> GraphResult:
     """Read a tigramite graph into directed, skeleton and indeterminate links.
 
@@ -167,16 +289,23 @@ def _extract(graph: np.ndarray, values: np.ndarray, names: list[str]) -> GraphRe
 
 
 def run(rows: list[dict[str, float]], method: str = "pcmci",
-        variables: list[str] | None = None) -> GraphResult:
+        variables: list[str] | None = None, events: list[dict] | None = None,
+        t0: int = 1, type_aware: bool = False) -> GraphResult:
     if method not in ("lpcmci", "pcmci"):
         raise ValueError(f"unknown method {method!r}; use 'lpcmci' or 'pcmci'")
+    if events is not None:
+        rows, added = _with_event_channels(rows, events, t0)
+        if variables is not None and added:
+            variables = list(variables) + [name for name in added
+                                           if name not in variables]
     names, data = _series(rows, variables)
     frame = DataFrame(data)
+    test = TypeAwareParCorr() if type_aware else ParCorr()
     if method == "pcmci":
-        res = PCMCI(frame, cond_ind_test=ParCorr(), verbosity=0).run_pcmciplus(
+        res = PCMCI(frame, cond_ind_test=test, verbosity=0).run_pcmciplus(
             tau_min=0, tau_max=TAU_MAX, pc_alpha=PC_ALPHA)
     else:
-        res = LPCMCI(frame, cond_ind_test=ParCorr(), verbosity=0).run_lpcmci(
+        res = LPCMCI(frame, cond_ind_test=test, verbosity=0).run_lpcmci(
             tau_min=0, tau_max=TAU_MAX, pc_alpha=PC_ALPHA)
     return _extract(res["graph"], res["val_matrix"], names)
 

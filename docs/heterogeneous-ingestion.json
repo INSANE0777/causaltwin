@@ -1,0 +1,927 @@
+{
+  "protocol": {
+    "steps": 4000,
+    "seed": 7,
+    "fault_rate": 0.0016,
+    "pc_alpha": 0.05,
+    "tau_max": 2,
+    "method": "pcmci",
+    "stationary": "simulate(4000, fault_rate=0.0, drift=False, excite=True)",
+    "fault": "simulate(4000, fault_rate=0.0016, drift=True, excite=True)",
+    "event_indicator": "step, 1 from the event's t onward"
+  },
+  "events": {
+    "stationary": [],
+    "fault": [
+      {
+        "t": 120,
+        "type": "filter_changed"
+      }
+    ]
+  },
+  "cases": {
+    "A": {
+      "trace": "stationary",
+      "event_names": [],
+      "event_stats": {},
+      "metrics": {
+        "edges": 16,
+        "event_edges": 0,
+        "physical_edges": 16,
+        "physical_tp": 16,
+        "physical_fp": 0,
+        "physical_fn": 0,
+        "shd_directed": 0,
+        "shd_all": 2,
+        "precision": 1.0,
+        "precision_physical": 1.0,
+        "recall": 1.0,
+        "recall_directed": 1.0,
+        "f1": 1.0,
+        "skeleton": 0,
+        "indeterminate": 2
+      },
+      "edges": [
+        [
+          "ambient_temp",
+          "supply_temp",
+          1
+        ],
+        [
+          "compressor_duty",
+          "power_draw",
+          1
+        ],
+        [
+          "coolant_flow",
+          "power_draw",
+          1
+        ],
+        [
+          "coolant_flow",
+          "pressure",
+          1
+        ],
+        [
+          "coolant_flow",
+          "supply_temp",
+          1
+        ],
+        [
+          "filter_clog",
+          "coolant_flow",
+          1
+        ],
+        [
+          "filter_clog",
+          "pressure",
+          1
+        ],
+        [
+          "load",
+          "supply_temp",
+          1
+        ],
+        [
+          "pressure",
+          "risk_index",
+          1
+        ],
+        [
+          "pump_rpm",
+          "coolant_flow",
+          2
+        ],
+        [
+          "pump_rpm",
+          "power_draw",
+          1
+        ],
+        [
+          "pump_rpm",
+          "vibration",
+          1
+        ],
+        [
+          "supply_temp",
+          "compressor_duty",
+          1
+        ],
+        [
+          "supply_temp",
+          "risk_index",
+          1
+        ],
+        [
+          "valve_pos",
+          "coolant_flow",
+          1
+        ],
+        [
+          "valve_pos",
+          "pressure",
+          1
+        ]
+      ],
+      "skeleton": [],
+      "indeterminate": [
+        [
+          "compressor_duty",
+          "filter_clog",
+          0
+        ],
+        [
+          "risk_index",
+          "vibration",
+          0
+        ]
+      ]
+    },
+    "B": {
+      "trace": "stationary",
+      "event_names": [],
+      "event_stats": {},
+      "metrics": {
+        "edges": 16,
+        "event_edges": 0,
+        "physical_edges": 16,
+        "physical_tp": 16,
+        "physical_fp": 0,
+        "physical_fn": 0,
+        "shd_directed": 0,
+        "shd_all": 2,
+        "precision": 1.0,
+        "precision_physical": 1.0,
+        "recall": 1.0,
+        "recall_directed": 1.0,
+        "f1": 1.0,
+        "skeleton": 0,
+        "indeterminate": 2
+      },
+      "edges": [
+        [
+          "ambient_temp",
+          "supply_temp",
+          1
+        ],
+        [
+          "compressor_duty",
+          "power_draw",
+          1
+        ],
+        [
+          "coolant_flow",
+          "power_draw",
+          1
+        ],
+        [
+          "coolant_flow",
+          "pressure",
+          1
+        ],
+        [
+          "coolant_flow",
+          "supply_temp",
+          1
+        ],
+        [
+          "filter_clog",
+          "coolant_flow",
+          1
+        ],
+        [
+          "filter_clog",
+          "pressure",
+          1
+        ],
+        [
+          "load",
+          "supply_temp",
+          1
+        ],
+        [
+          "pressure",
+          "risk_index",
+          1
+        ],
+        [
+          "pump_rpm",
+          "coolant_flow",
+          2
+        ],
+        [
+          "pump_rpm",
+          "power_draw",
+          1
+        ],
+        [
+          "pump_rpm",
+          "vibration",
+          1
+        ],
+        [
+          "supply_temp",
+          "compressor_duty",
+          1
+        ],
+        [
+          "supply_temp",
+          "risk_index",
+          1
+        ],
+        [
+          "valve_pos",
+          "coolant_flow",
+          1
+        ],
+        [
+          "valve_pos",
+          "pressure",
+          1
+        ]
+      ],
+      "skeleton": [],
+      "indeterminate": [
+        [
+          "compressor_duty",
+          "filter_clog",
+          0
+        ],
+        [
+          "risk_index",
+          "vibration",
+          0
+        ]
+      ]
+    },
+    "C": {
+      "trace": "fault",
+      "event_names": [
+        "filter_changed"
+      ],
+      "event_stats": {
+        "filter_changed": {
+          "events": 1,
+          "first_t": 120,
+          "ones": 3881,
+          "fraction_ones": 0.97025,
+          "modal_fraction": 0.97025,
+          "constant_99pct": false
+        }
+      },
+      "metrics": {
+        "edges": 27,
+        "event_edges": 3,
+        "physical_edges": 24,
+        "physical_tp": 14,
+        "physical_fp": 10,
+        "physical_fn": 2,
+        "shd_directed": 15,
+        "shd_all": 17,
+        "precision": 0.5185185185185185,
+        "precision_physical": 0.5833333333333334,
+        "recall": 0.875,
+        "recall_directed": 0.875,
+        "f1": 0.6511627906976744,
+        "skeleton": 0,
+        "indeterminate": 2
+      },
+      "edges": [
+        [
+          "ambient_temp",
+          "supply_temp",
+          1
+        ],
+        [
+          "compressor_duty",
+          "coolant_flow",
+          2
+        ],
+        [
+          "compressor_duty",
+          "filter_changed",
+          2
+        ],
+        [
+          "compressor_duty",
+          "power_draw",
+          1
+        ],
+        [
+          "coolant_flow",
+          "compressor_duty",
+          2
+        ],
+        [
+          "coolant_flow",
+          "power_draw",
+          1
+        ],
+        [
+          "coolant_flow",
+          "pressure",
+          1
+        ],
+        [
+          "coolant_flow",
+          "supply_temp",
+          1
+        ],
+        [
+          "filter_changed",
+          "filter_clog",
+          1
+        ],
+        [
+          "filter_changed",
+          "filter_clog",
+          2
+        ],
+        [
+          "filter_clog",
+          "compressor_duty",
+          2
+        ],
+        [
+          "filter_clog",
+          "coolant_flow",
+          1
+        ],
+        [
+          "filter_clog",
+          "coolant_flow",
+          2
+        ],
+        [
+          "filter_clog",
+          "pressure",
+          1
+        ],
+        [
+          "load",
+          "supply_temp",
+          1
+        ],
+        [
+          "power_draw",
+          "coolant_flow",
+          0
+        ],
+        [
+          "power_draw",
+          "coolant_flow",
+          1
+        ],
+        [
+          "power_draw",
+          "coolant_flow",
+          2
+        ],
+        [
+          "pressure",
+          "risk_index",
+          1
+        ],
+        [
+          "pump_rpm",
+          "vibration",
+          1
+        ],
+        [
+          "risk_index",
+          "vibration",
+          1
+        ],
+        [
+          "supply_temp",
+          "compressor_duty",
+          1
+        ],
+        [
+          "supply_temp",
+          "risk_index",
+          1
+        ],
+        [
+          "valve_pos",
+          "coolant_flow",
+          1
+        ],
+        [
+          "valve_pos",
+          "coolant_flow",
+          2
+        ],
+        [
+          "valve_pos",
+          "pressure",
+          1
+        ],
+        [
+          "vibration",
+          "pump_rpm",
+          1
+        ]
+      ],
+      "skeleton": [],
+      "indeterminate": [
+        [
+          "compressor_duty",
+          "filter_changed",
+          0
+        ],
+        [
+          "risk_index",
+          "vibration",
+          0
+        ]
+      ]
+    },
+    "D": {
+      "trace": "fault",
+      "event_names": [],
+      "event_stats": {},
+      "metrics": {
+        "edges": 23,
+        "event_edges": 0,
+        "physical_edges": 23,
+        "physical_tp": 14,
+        "physical_fp": 9,
+        "physical_fn": 2,
+        "shd_directed": 11,
+        "shd_all": 13,
+        "precision": 0.6086956521739131,
+        "precision_physical": 0.6086956521739131,
+        "recall": 0.875,
+        "recall_directed": 0.875,
+        "f1": 0.717948717948718,
+        "skeleton": 0,
+        "indeterminate": 2
+      },
+      "edges": [
+        [
+          "ambient_temp",
+          "supply_temp",
+          1
+        ],
+        [
+          "compressor_duty",
+          "coolant_flow",
+          2
+        ],
+        [
+          "compressor_duty",
+          "power_draw",
+          1
+        ],
+        [
+          "coolant_flow",
+          "compressor_duty",
+          2
+        ],
+        [
+          "coolant_flow",
+          "power_draw",
+          1
+        ],
+        [
+          "coolant_flow",
+          "pressure",
+          1
+        ],
+        [
+          "coolant_flow",
+          "supply_temp",
+          1
+        ],
+        [
+          "filter_clog",
+          "coolant_flow",
+          1
+        ],
+        [
+          "filter_clog",
+          "coolant_flow",
+          2
+        ],
+        [
+          "filter_clog",
+          "pressure",
+          1
+        ],
+        [
+          "load",
+          "supply_temp",
+          1
+        ],
+        [
+          "power_draw",
+          "coolant_flow",
+          0
+        ],
+        [
+          "power_draw",
+          "coolant_flow",
+          1
+        ],
+        [
+          "power_draw",
+          "coolant_flow",
+          2
+        ],
+        [
+          "pressure",
+          "risk_index",
+          1
+        ],
+        [
+          "pump_rpm",
+          "vibration",
+          1
+        ],
+        [
+          "risk_index",
+          "vibration",
+          1
+        ],
+        [
+          "supply_temp",
+          "compressor_duty",
+          1
+        ],
+        [
+          "supply_temp",
+          "risk_index",
+          1
+        ],
+        [
+          "valve_pos",
+          "coolant_flow",
+          1
+        ],
+        [
+          "valve_pos",
+          "coolant_flow",
+          2
+        ],
+        [
+          "valve_pos",
+          "pressure",
+          1
+        ],
+        [
+          "vibration",
+          "pump_rpm",
+          1
+        ]
+      ],
+      "skeleton": [],
+      "indeterminate": [
+        [
+          "compressor_duty",
+          "filter_clog",
+          0
+        ],
+        [
+          "risk_index",
+          "vibration",
+          0
+        ]
+      ]
+    }
+  },
+  "diffs": {
+    "A_to_B": {
+      "appeared": [],
+      "disappeared": []
+    },
+    "A_to_C": {
+      "appeared": [
+        {
+          "edge": [
+            "compressor_duty",
+            "coolant_flow",
+            2
+          ],
+          "kind": "other",
+          "strength": 0.12574472645130222
+        },
+        {
+          "edge": [
+            "compressor_duty",
+            "filter_changed",
+            2
+          ],
+          "kind": "event",
+          "strength": 0.06164496755028257
+        },
+        {
+          "edge": [
+            "coolant_flow",
+            "compressor_duty",
+            2
+          ],
+          "kind": "other",
+          "strength": 0.14192407017313294
+        },
+        {
+          "edge": [
+            "filter_changed",
+            "filter_clog",
+            1
+          ],
+          "kind": "event",
+          "strength": 0.09124491805613855
+        },
+        {
+          "edge": [
+            "filter_changed",
+            "filter_clog",
+            2
+          ],
+          "kind": "event",
+          "strength": 0.06678223112617226
+        },
+        {
+          "edge": [
+            "filter_clog",
+            "compressor_duty",
+            2
+          ],
+          "kind": "other",
+          "strength": 0.03348627358266211
+        },
+        {
+          "edge": [
+            "filter_clog",
+            "coolant_flow",
+            2
+          ],
+          "kind": "other",
+          "strength": 0.13973147778718695
+        },
+        {
+          "edge": [
+            "power_draw",
+            "coolant_flow",
+            0
+          ],
+          "kind": "other",
+          "strength": 0.12142407883326421
+        },
+        {
+          "edge": [
+            "power_draw",
+            "coolant_flow",
+            1
+          ],
+          "kind": "other",
+          "strength": 0.17162376031213225
+        },
+        {
+          "edge": [
+            "power_draw",
+            "coolant_flow",
+            2
+          ],
+          "kind": "other",
+          "strength": 0.0777981756230505
+        },
+        {
+          "edge": [
+            "risk_index",
+            "vibration",
+            1
+          ],
+          "kind": "other",
+          "strength": 0.034977517649484514
+        },
+        {
+          "edge": [
+            "valve_pos",
+            "coolant_flow",
+            2
+          ],
+          "kind": "other",
+          "strength": 0.20721660233036945
+        },
+        {
+          "edge": [
+            "vibration",
+            "pump_rpm",
+            1
+          ],
+          "kind": "other",
+          "strength": 0.04144663089338063
+        }
+      ],
+      "disappeared": [
+        {
+          "edge": [
+            "pump_rpm",
+            "coolant_flow",
+            2
+          ],
+          "kind": "gt",
+          "strength": 0.7878377363945956
+        },
+        {
+          "edge": [
+            "pump_rpm",
+            "power_draw",
+            1
+          ],
+          "kind": "gt",
+          "strength": 0.20702945738340184
+        }
+      ]
+    },
+    "D_to_C": {
+      "appeared": [
+        {
+          "edge": [
+            "compressor_duty",
+            "filter_changed",
+            2
+          ],
+          "kind": "event",
+          "strength": 0.06164496755028257
+        },
+        {
+          "edge": [
+            "filter_changed",
+            "filter_clog",
+            1
+          ],
+          "kind": "event",
+          "strength": 0.09124491805613855
+        },
+        {
+          "edge": [
+            "filter_changed",
+            "filter_clog",
+            2
+          ],
+          "kind": "event",
+          "strength": 0.06678223112617226
+        },
+        {
+          "edge": [
+            "filter_clog",
+            "compressor_duty",
+            2
+          ],
+          "kind": "other",
+          "strength": 0.03348627358266211
+        }
+      ],
+      "disappeared": []
+    },
+    "A_to_D": {
+      "appeared": [
+        {
+          "edge": [
+            "compressor_duty",
+            "coolant_flow",
+            2
+          ],
+          "kind": "other",
+          "strength": 0.12905403811277597
+        },
+        {
+          "edge": [
+            "coolant_flow",
+            "compressor_duty",
+            2
+          ],
+          "kind": "other",
+          "strength": 0.15262516300174345
+        },
+        {
+          "edge": [
+            "filter_clog",
+            "coolant_flow",
+            2
+          ],
+          "kind": "other",
+          "strength": 0.14336391108133253
+        },
+        {
+          "edge": [
+            "power_draw",
+            "coolant_flow",
+            0
+          ],
+          "kind": "other",
+          "strength": 0.12142407883326421
+        },
+        {
+          "edge": [
+            "power_draw",
+            "coolant_flow",
+            1
+          ],
+          "kind": "other",
+          "strength": 0.17162376031213225
+        },
+        {
+          "edge": [
+            "power_draw",
+            "coolant_flow",
+            2
+          ],
+          "kind": "other",
+          "strength": 0.0777981756230505
+        },
+        {
+          "edge": [
+            "risk_index",
+            "vibration",
+            1
+          ],
+          "kind": "other",
+          "strength": 0.034977517649484514
+        },
+        {
+          "edge": [
+            "valve_pos",
+            "coolant_flow",
+            2
+          ],
+          "kind": "other",
+          "strength": 0.20721660233036945
+        },
+        {
+          "edge": [
+            "vibration",
+            "pump_rpm",
+            1
+          ],
+          "kind": "other",
+          "strength": 0.04144663089338063
+        }
+      ],
+      "disappeared": [
+        {
+          "edge": [
+            "pump_rpm",
+            "coolant_flow",
+            2
+          ],
+          "kind": "gt",
+          "strength": 0.7878377363945956
+        },
+        {
+          "edge": [
+            "pump_rpm",
+            "power_draw",
+            1
+          ],
+          "kind": "gt",
+          "strength": 0.20702945738340184
+        }
+      ]
+    }
+  },
+  "event_helper": {
+    "step_alignment": true,
+    "t0_alignment": true,
+    "empty_is_identity": true,
+    "no_mutation": true,
+    "collision_rejected": true,
+    "malformed_rejected": true
+  },
+  "type_aware": {
+    "channel_kinds": {
+      "ambient_temp": "continuous",
+      "load": "continuous",
+      "filter_clog": "continuous",
+      "pump_rpm": "continuous",
+      "valve_pos": "continuous",
+      "coolant_flow": "continuous",
+      "supply_temp": "continuous",
+      "pressure": "continuous",
+      "vibration": "continuous",
+      "compressor_duty": "continuous",
+      "power_draw": "continuous",
+      "risk_index": "continuous"
+    },
+    "all_plant_channels_continuous": true,
+    "no_binary_channel_assertion": true,
+    "control_repeat_identical": true,
+    "control_edge_set_identical": true,
+    "type_aware_noop_control": true,
+    "type_aware_edge_set_identical": true,
+    "type_aware_noop_fault": true,
+    "type_aware_noop_with_events": true,
+    "binary_branch_matches_fisher": true,
+    "synthetic": {
+      "n": 500,
+      "fisher_p": 2.7876252891974837e-10,
+      "exact_p": 2.7876252891974914e-10,
+      "z": -6.310151457077072,
+      "run_test_p": 2.7876252891974914e-10,
+      "parcorr_p": 1.0454435093198465e-10
+    }
+  }
+}
