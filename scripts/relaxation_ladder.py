@@ -435,14 +435,16 @@ def attenuation(target: float, rounds: int = 2) -> tuple[dict, dict]:
 # ---------------------------------------------------------------------------
 # Running a case
 # ---------------------------------------------------------------------------
-def _run_case(variant: Variant, seed: int, T: int, truth: list
-              ) -> dict[str, float]:
-    result = score(run(build_rows(T, seed, variant)), truth)
+def _run_case(variant: Variant, seed: int, T: int, truth: list,
+              fdr_method: str | None = None) -> dict[str, float]:
+    result = score(run(build_rows(T, seed, variant), fdr_method=fdr_method),
+                   truth)
     truth_set = {(str(s), str(d), int(lag)) for s, d, lag, *_ in truth}
     # A claim that reverses a true edge at the same lag is the specific
     # failure the phi cap was justified by, so count it separately.
     reverse = {(d, s, lag) for s, d, lag in truth_set}
     return {
+        "seed": seed,
         "precision": result.precision,
         "recall": result.recall,
         "recall_directed": result.recall_directed,
@@ -459,9 +461,11 @@ def _run_case(variant: Variant, seed: int, T: int, truth: list
 
 
 def run_batch(cases: list[tuple[Variant, int, int, list]],
-              jobs: int) -> list[dict[str, float]]:
+              jobs: int, fdr_method: str | None = None
+              ) -> list[dict[str, float]]:
     return Parallel(n_jobs=jobs)(
-        delayed(_run_case)(v, seed, T, truth) for v, seed, T, truth in cases)
+        delayed(_run_case)(v, seed, T, truth, fdr_method)
+        for v, seed, T, truth in cases)
 
 
 def _mean(xs: list[float]) -> float:
@@ -511,21 +515,27 @@ def main() -> None:
     ap.add_argument("--jobs", type=int, default=8)
     ap.add_argument("--quick", action="store_true",
                     help="T=1000 and 5 seeds; smoke test only")
+    ap.add_argument("--fdr", choices=("none", "bh"), default="none",
+                    help="BH-correct the PCMCI+ MCI p-values at q=0.05")
     ap.add_argument("--json", type=Path, default=None)
     args = ap.parse_args()
 
     T = 1000 if args.quick else NOMINAL_T
     seeds = LADDER_SEEDS[:5] if args.quick else LADDER_SEEDS
     jobs = args.jobs
+    fdr_method = "fdr_bh" if args.fdr == "bh" else None
     out: dict = {"config": {"T": T, "seeds": seeds,
                             "nominal_seed": NOMINAL_SEED,
+                            "fdr": args.fdr,
+                            "fdr_method": fdr_method or "none",
                             "rung5_levels": list(RUNG5_LEVELS)}}
     start_all = time.perf_counter()
+    print(f"fdr: {args.fdr}")
 
     def do(label: str, cases: list[tuple[Variant, int, int, list]],
            labels: list[str]) -> list[tuple[str, list[dict]]]:
         start = time.perf_counter()
-        results = run_batch(cases, jobs)
+        results = run_batch(cases, jobs, fdr_method)
         groups = _group(labels, results)
         out[label] = {
             "labels": labels,
@@ -599,7 +609,7 @@ def main() -> None:
         scales, achieved = attenuation(target)
         rs = [achieved[e][3] for e in OBS_EDGES]
         cases = [(Variant(scales=dict(scales)), s, T, GT_EDGES) for s in seeds]
-        ms = run_batch(cases, jobs)
+        ms = run_batch(cases, jobs, fdr_method)
         out["rung 5"]["levels"][f"{target:.2f}"] = {
             "scales": {f"{s}->{d}": k for (s, d), k in scales.items()},
             "achieved_r": {f"{s}->{d}@{l}": r for (s, d, l), (_, _, _, r)
@@ -696,6 +706,7 @@ def main() -> None:
 
     print(f"\ntotal wall {time.perf_counter() - start_all:.1f}s")
     if args.json:
+        out["config"]["total_wall_s"] = time.perf_counter() - start_all
         args.json.parent.mkdir(parents=True, exist_ok=True)
         args.json.write_text(json.dumps(out, indent=2), encoding="utf-8")
         print(f"wrote {args.json}")
