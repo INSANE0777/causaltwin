@@ -162,8 +162,8 @@ curl -s -X POST http://127.0.0.1:8010/apply -H "Content-Type: application/json" 
 # 5. Discovery score (PCMCI+ 0.9 s, LPCMCI 4.2 s at T=4000, 12 variables, tau_max=2)
 uv run pytest tests/test_discover.py -q         # 14 passed, ~9 s
 
-# 6. All 134 tests
-uv run pytest -q                                # 134 passed, ~68 s
+# 6. All 140 tests
+uv run pytest -q                                # 140 passed, ~63 s
 ```
 
 ## Stack

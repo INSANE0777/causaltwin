@@ -87,7 +87,7 @@ The path is exercised at τ = 0.001 by `tests/test_optimize.py::test_abstains_wh
 
 | Criterion | Weight | Artefact | Evidence |
 |---|---:|---|---|
-| Technical implementation | 25% | `core/optimize.py`, `app/precompute.py`, `tests/` | 134 tests pass; 16/16 served edges; 15/20 seeds clear the 0.80 gate |
+| Technical implementation | 25% | `core/optimize.py`, `app/precompute.py`, `tests/` | 140 tests pass; 16/16 served edges; 15/20 seeds clear the 0.80 gate |
 | Innovation & originality | 20% | `docs/proposer-quality.md` | 470 points; Spearman 0.91; 0/184 false certificates; the certificate itself is prior art |
 | Problem solving & impact | 20% | `POST /apply`; `docs/certification.md` | 10.2% realised vs 0.0060% baseline at 4.5× cost; `p_upper` 2.01% (2/311) |
 | User experience | 15% | `/` and `/twin` (same page) | one Apply returns both outcomes in place; what-if CPU under 200 ms (test) |
@@ -116,4 +116,4 @@ The path is exercised at τ = 0.001 by `tests/test_optimize.py::test_abstains_wh
 | synthetic RCA | 60/60 vs 40/60 | `docs/fault-modes.md` |
 | real RCA | 0.823 vs 0.753 pooled MAP@3 | `docs/real-rca.md` |
 | real discovery | 6/44; 0.530 vs 0.563 | `docs/tier2-causrca.md`, `docs/real-rca.md` |
-| tests | 134 passed | `uv run pytest -q` |
+| tests | 140 passed | `uv run pytest -q` |
