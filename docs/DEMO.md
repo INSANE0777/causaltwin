@@ -85,8 +85,6 @@ The path is exercised at τ = 0.001 by `tests/test_optimize.py::test_abstains_wh
 
 > "At τ = 0.001 nothing on the grid certifies, so it returns ABSTAIN and Apply is disabled."
 
-Do not use `docs/abstain.png`: it is an older screen with a `confidence` column and a ₹645.9 pump action.
-
 ## Rubric → artefact
 
 | Criterion | Weight | Artefact | Evidence |
