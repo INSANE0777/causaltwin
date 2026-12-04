@@ -134,7 +134,52 @@ In-degree-zero nodes: `ambient_temp`, `filter_clog`, `load`, `pump_rpm`,
 SCC rule is the existing continuous score. The old `fault_rca.graph_root` rule
 is untouched and still scores 60/60; the SCC path also scores 60/60.
 
-## 4. TEP before and after
+## 4. Onset-aligned protocol (pre-registered)
+
+**Pre-registered 5 Dec 2026, before any onset-window attribution score was
+computed.** The protocol in this section is fixed: offset, width, reference and
+rule. The results subsection below is intentionally empty in the pre-registration
+commit and is filled only afterwards.
+
+### Onset verification
+
+The `sample` column runs 1..500 (1-based). The fault is injected at **0-based
+index 20**, which is `sample == 21`; the first 20 samples (`sample` 1..20) are
+pre-fault. This was found, not assumed:
+
+* for each of the 500 runs, the same run was compared across IDV1 vs IDV2 and
+  across IDV1 vs IDV6, over all 52 channels;
+* the first 0-based index where any channel differs by more than `1e-12` is
+  **20 in 500/500 runs for both pairs**;
+* the first 20 samples are bit-identical across fault numbers for each run, so
+  the injection is uniform across faults and runs. No per-run onset is needed.
+
+### Window and reference
+
+* **Post window:** 0-based `[20, 40)`, i.e. `sample` 21..40 inclusive. Width
+  **W = 20 samples = 60 minutes** at 3-minute sampling. Chosen from the sampling
+  rate before scoring: a step change is visible within an hour, and a longer
+  window lets the closed-loop controller compensate.
+* **Reference:** the six fault-free training runs at the **same 0-based
+  indices** `[20, 40)`, pooled per channel (6 x 20 = 120 values). Mean and
+  population standard deviation. This is the fault-free-run same-samples
+  reference, not the faulty run's own pre-onset segment; it controls for the
+  operating point at the same time since start.
+* **Score:** `tep_rca._score`, the mean shift in reference standard deviations
+  with the `1e6` cap. `Z_MIN = 3.0`.
+* **Graph, gate, rule:** the cached PCMCI+ discovery graph, `Z_MIN`, and the
+  SCC rule are unchanged from the late-window run. No per-family offset, no
+  per-family width, no mapping change.
+* **Late comparison:** unchanged - last 60 samples (441-500), reference the
+  3000-sample fault-free mean/sd, same graph and rule. It is reported beside
+  the onset numbers, not replaced.
+
+### Onset results
+
+Pending: no onset-window attribution score has been computed at the time this
+protocol was written. The next subsection records them.
+
+## 5. TEP before and after
 
 All 13 included faults, 500 runs each = **6,500 runs**. `Z_MIN = 3.0`; the
 scored window is the last 60 samples (22-25 h after onset). "Before" rows are
@@ -187,7 +232,7 @@ Families: step (IDV 1-7) 3,500 runs, top-3 **780**, top-k **1,345**; random
 (IDV 9-12) 2,000 runs, top-3 **11**, top-k **154**; sticking (IDV 14-15) 1,000
 runs, top-3 **0**, top-k **0**. The step family carries 89.7% of the top-k hits.
 
-## 5. What the SCC change fixes
+## 6. What the SCC change fixes
 
 The old hard test rejected the labelled sensor in **500/500** runs for five
 families (IDV 1, 2, 4, 6, 7). For three of them - IDV 1, 4 and 7 - every
@@ -210,7 +255,7 @@ turns a structural zero into a non-zero set answer. It also fixes the
 diagnostic: `rej all` 1.00 with `rej out` 0.00 now says "the rejection was
 inside the cycle", which is precisely the case the hard rule could not handle.
 
-## 6. What the SCC change does not fix
+## 7. What the SCC change does not fix
 
 **Top-1 remains 0/6,500.** That is the main negative result. Four mechanisms
 survive the change:
@@ -252,7 +297,7 @@ dependence summary of a closed-loop plant, not the structural graph, and the
 mapped sensor is often a proxy for an unmeasured input. The within-component
 ordering is a heuristic; only the *set* interpretation is supported.
 
-## 7. causRCA identity on the expert DAG
+## 8. causRCA identity on the expert DAG
 
 The safety net is exact, not approximate. The three expert graphs are DAGs:
 
@@ -280,7 +325,7 @@ The reason is structural: with singleton SCCs, `k = 1`, the same-SCC ancestor
 set is empty, and the shortlist is `[top1]`. The new code is the old code for
 every DAG input.
 
-## 8. Synthetic fault modes
+## 9. Synthetic fault modes
 
 The plant graph discovered by `core.discover.run` on 4,000 clean stationary
 steps has **12 nodes, 16 directed edges and no non-trivial SCC**; the five
@@ -297,7 +342,7 @@ is the existing continuous score and `k = 1`.
 result are preserved. The SCC evaluation reuses its fault modes, seeds,
 severity and anomaly score; only the ranking is swapped.
 
-## 9. What this establishes
+## 10. What this establishes
 
 **Does establish:**
 
@@ -327,7 +372,7 @@ severity and anomaly score; only the ranking is swapped.
   Both would be different experiments; the window and mapping are the ones
   fixed before scoring.
 
-## 10. Reproduce
+## 11. Reproduce
 
 ```powershell
 # all three evaluations, writes the reviewed JSON
@@ -345,7 +390,7 @@ uses the cached `data/tep/discovery.json` by default when it exists, and runs
 PCMCI+ otherwise. The causRCA identity rebuilds its graph from the expert GML
 and the same selection code as `real_rca.run`; it does not re-run discovery.
 
-## 11. Files and commit
+## 12. Files and commit
 
 * `scripts/rca_scc.py` - SCC ranker, TEP/causRCA/synthetic evaluations, and the
   identity assertions.
