@@ -325,7 +325,16 @@ def whatif(body: WhatIfBody) -> dict:
 def recommend() -> dict:
     if CACHE.rec is None:
         if CACHE.failed:
-            raise HTTPException(503, "the intervention search failed at startup")
+            # A missing actuator cannot be searched, but "I cannot answer" is a
+            # result, not a server error: the page renders ABSTAIN from this.
+            return {
+                "status": "ABSTAIN",
+                "action": {},
+                "certified": False,
+                "reason": "no searchable actuator: the fitted model has no range for one",
+                "tau": TAU,
+                "candidates": 0,
+            }
         return {"warming": True, "recommending": True, "status": "WARMING",
                 "tau": TAU, "candidates": CACHE.candidates}
     return _rec_json(CACHE.rec)

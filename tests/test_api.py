@@ -450,6 +450,20 @@ def test_startup_reports_certification_timings(client):
         assert state["timings"][key] >= 0.0
 
 
+def test_a_failed_search_reports_abstain_not_503(client, monkeypatch):
+    # A sensor loss can leave the fitted model with no range for an actuator.
+    # That is a "cannot answer", not a server error: the page has an ABSTAIN
+    # state and a 503 would white-screen it.
+    from app import api
+
+    monkeypatch.setattr(api.CACHE, "rec", None)
+    monkeypatch.setattr(api.CACHE, "failed", True)
+    body = client.post("/recommend", json={}).json()
+    assert body["status"] == "ABSTAIN"
+    assert body["certified"] is False
+    assert body["action"] == {}
+    assert "actuator" in body["reason"]
+
 def test_recommend_is_cached_and_fast(client):
     durations = []
     for _ in range(5):
