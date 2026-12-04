@@ -37,6 +37,7 @@
             "shortlist_mean": 1.0,
             "shortlist_mean_returned": 1.0,
             "abstained": 0.0,
+            "abstained_right": 0,
             "top1_right": 25,
             "top3_right": 25,
             "topk_right": 25
@@ -52,6 +53,7 @@
             "shortlist_mean": 1.0,
             "shortlist_mean_returned": 1.0,
             "abstained": 0.0,
+            "abstained_right": 0,
             "top1_right": 20,
             "top3_right": 25,
             "topk_right": 20
@@ -92,6 +94,7 @@
             "shortlist_mean": 1.0,
             "shortlist_mean_returned": 1.0,
             "abstained": 0.0,
+            "abstained_right": 0,
             "top1_right": 41,
             "top3_right": 41,
             "topk_right": 41
@@ -107,6 +110,7 @@
             "shortlist_mean": 1.0,
             "shortlist_mean_returned": 1.0,
             "abstained": 0.0,
+            "abstained_right": 0,
             "top1_right": 40,
             "top3_right": 41,
             "topk_right": 40
@@ -141,6 +145,7 @@
             "shortlist_mean": 1.0,
             "shortlist_mean_returned": 1.0,
             "abstained": 0.0,
+            "abstained_right": 0,
             "top1_right": 18,
             "top3_right": 29,
             "topk_right": 18
@@ -156,6 +161,7 @@
             "shortlist_mean": 1.0,
             "shortlist_mean_returned": 1.0,
             "abstained": 0.0,
+            "abstained_right": 0,
             "top1_right": 18,
             "top3_right": 29,
             "topk_right": 18
@@ -178,6 +184,7 @@
         "shortlist_mean": 1.0,
         "shortlist_mean_returned": 1.0,
         "abstained": 0.0,
+        "abstained_right": 0,
         "top1_right": 84,
         "top3_right": 95,
         "topk_right": 84
@@ -193,6 +200,7 @@
         "shortlist_mean": 1.0,
         "shortlist_mean_returned": 1.0,
         "abstained": 0.0,
+        "abstained_right": 0,
         "top1_right": 78,
         "top3_right": 95,
         "topk_right": 78
@@ -204,9 +212,22 @@
       "dir": "data/tep",
       "normal_runs": 6,
       "T": 3000,
-      "window_samples": 60,
       "z_min": 3.0,
       "max_runs": 500
+    },
+    "protocol": {
+      "onset": {
+        "index0": 20,
+        "sample_column": 21,
+        "window": 20,
+        "post": "[20, 40)",
+        "reference": "six fault-free runs, same 0-based indices [20, 40)"
+      },
+      "late": {
+        "window": 60,
+        "post": "last 60 samples (sample 441..500)",
+        "reference": "3000-sample fault-free mean/sd"
+      }
     },
     "discovery": {
       "n_edges": 255,
@@ -435,1357 +456,2967 @@
         }
       ]
     },
-    "pooled": {
-      "hard": {
-        "n": 6500,
-        "top1": 0.0,
-        "top3": 0.0,
-        "strict3": 0.0,
-        "ap1": 0.0,
-        "ap3": 0.0,
-        "topk": 0.0,
-        "shortlist_mean": 0.48584615384615387,
-        "shortlist_mean_returned": 1.0,
-        "abstained": 0.5141538461538462,
-        "top1_right": 0,
-        "top3_right": 0,
-        "topk_right": 0
-      },
-      "continuous": {
-        "n": 6500,
-        "top1": 0.0,
-        "top3": 0.07707692307692307,
-        "strict3": 0.07707692307692307,
-        "ap1": 0.0,
-        "ap3": 0.02569230769230769,
-        "topk": 0.0,
-        "shortlist_mean": 0.48584615384615387,
-        "shortlist_mean_returned": 1.0,
-        "abstained": 0.5141538461538462,
-        "top1_right": 0,
-        "top3_right": 501,
-        "topk_right": 0
-      },
-      "scc_source": {
-        "n": 6500,
-        "top1": 0.0,
-        "top3": 0.1216923076923077,
-        "strict3": 0.1216923076923077,
-        "ap1": 0.0,
-        "ap3": 0.0442051282051282,
-        "topk": 0.2306153846153846,
-        "shortlist_mean": 2.0544615384615383,
-        "shortlist_mean_returned": 4.2286257124762505,
-        "abstained": 0.5141538461538462,
-        "top1_right": 0,
-        "top3_right": 791,
-        "topk_right": 1499
-      },
-      "scc_manipulated": {
-        "n": 6500,
-        "top1": 0.0,
-        "top3": 0.1216923076923077,
-        "strict3": 0.1216923076923077,
-        "ap1": 0.0,
-        "ap3": 0.0442051282051282,
-        "topk": 0.2306153846153846,
-        "shortlist_mean": 2.055076923076923,
-        "shortlist_mean_returned": 4.229892336922102,
-        "abstained": 0.5141538461538462,
-        "top1_right": 0,
-        "top3_right": 791,
-        "topk_right": 1499
-      }
-    },
-    "families": {
-      "step": {
+    "late": {
+      "pooled": {
         "hard": {
+          "n": 6500,
           "top1": 0.0,
           "top3": 0.0,
+          "strict3": 0.0,
           "ap1": 0.0,
           "ap3": 0.0,
           "topk": 0.0,
-          "shortlist_mean": 0.7142857142857143,
-          "shortlist_mean_returned": 0.7142857142857143,
-          "abstained": 0.2857142857142857,
+          "shortlist_mean": 0.48584615384615387,
+          "shortlist_mean_returned": 1.0,
+          "abstained": 0.5141538461538462,
+          "abstained_right": 3342,
           "top1_right": 0,
           "top3_right": 0,
-          "topk_right": 0,
-          "n": 3500
+          "topk_right": 0
         },
         "continuous": {
+          "n": 6500,
           "top1": 0.0,
-          "top3": 0.14285714285714285,
+          "top3": 0.07707692307692307,
+          "strict3": 0.07707692307692307,
           "ap1": 0.0,
-          "ap3": 0.047619047619047616,
+          "ap3": 0.02569230769230769,
           "topk": 0.0,
-          "shortlist_mean": 0.7142857142857143,
-          "shortlist_mean_returned": 0.7142857142857143,
-          "abstained": 0.2857142857142857,
+          "shortlist_mean": 0.48584615384615387,
+          "shortlist_mean_returned": 1.0,
+          "abstained": 0.5141538461538462,
+          "abstained_right": 3342,
           "top1_right": 0,
-          "top3_right": 500,
-          "topk_right": 0,
-          "n": 3500
+          "top3_right": 501,
+          "topk_right": 0
         },
         "scc_source": {
+          "n": 6500,
           "top1": 0.0,
-          "top3": 0.22285714285714286,
+          "top3": 0.1216923076923077,
+          "strict3": 0.1216923076923077,
           "ap1": 0.0,
-          "ap3": 0.08095238095238094,
-          "topk": 0.3842857142857143,
-          "shortlist_mean": 3.157714285714286,
-          "shortlist_mean_returned": 3.157714285714286,
-          "abstained": 0.2857142857142857,
+          "ap3": 0.0442051282051282,
+          "topk": 0.2306153846153846,
+          "shortlist_mean": 2.0544615384615383,
+          "shortlist_mean_returned": 4.2286257124762505,
+          "abstained": 0.5141538461538462,
+          "abstained_right": 3342,
           "top1_right": 0,
-          "top3_right": 780,
-          "topk_right": 1345,
-          "n": 3500
+          "top3_right": 791,
+          "topk_right": 1499
         },
         "scc_manipulated": {
+          "n": 6500,
           "top1": 0.0,
-          "top3": 0.22285714285714286,
+          "top3": 0.1216923076923077,
+          "strict3": 0.1216923076923077,
           "ap1": 0.0,
-          "ap3": 0.08095238095238094,
-          "topk": 0.3842857142857143,
-          "shortlist_mean": 3.157714285714286,
-          "shortlist_mean_returned": 3.157714285714286,
-          "abstained": 0.2857142857142857,
+          "ap3": 0.0442051282051282,
+          "topk": 0.2306153846153846,
+          "shortlist_mean": 2.055076923076923,
+          "shortlist_mean_returned": 4.229892336922102,
+          "abstained": 0.5141538461538462,
+          "abstained_right": 3342,
           "top1_right": 0,
-          "top3_right": 780,
-          "topk_right": 1345,
-          "n": 3500
+          "top3_right": 791,
+          "topk_right": 1499
         }
       },
-      "random": {
-        "hard": {
-          "top1": 0.0,
-          "top3": 0.0,
-          "ap1": 0.0,
-          "ap3": 0.0,
-          "topk": 0.0,
-          "shortlist_mean": 0.329,
-          "shortlist_mean_returned": 0.75,
-          "abstained": 0.671,
-          "top1_right": 0,
-          "top3_right": 0,
-          "topk_right": 0,
-          "n": 2000
-        },
-        "continuous": {
-          "top1": 0.0,
-          "top3": 0.0005,
-          "ap1": 0.0,
-          "ap3": 0.00016666666666666666,
-          "topk": 0.0,
-          "shortlist_mean": 0.329,
-          "shortlist_mean_returned": 0.75,
-          "abstained": 0.671,
-          "top1_right": 0,
-          "top3_right": 1,
-          "topk_right": 0,
-          "n": 2000
-        },
-        "scc_source": {
-          "top1": 0.0,
-          "top3": 0.0055,
-          "ap1": 0.0,
-          "ap3": 0.002,
-          "topk": 0.077,
-          "shortlist_mean": 1.151,
-          "shortlist_mean_returned": 3.122456019317006,
-          "abstained": 0.671,
-          "top1_right": 0,
-          "top3_right": 11,
-          "topk_right": 154,
-          "n": 2000
-        },
-        "scc_manipulated": {
-          "top1": 0.0,
-          "top3": 0.0055,
-          "ap1": 0.0,
-          "ap3": 0.002,
-          "topk": 0.077,
-          "shortlist_mean": 1.153,
-          "shortlist_mean_returned": 3.1246981717833737,
-          "abstained": 0.671,
-          "top1_right": 0,
-          "top3_right": 11,
-          "topk_right": 154,
-          "n": 2000
-        }
-      },
-      "sticking": {
-        "hard": {
-          "top1": 0.0,
-          "top3": 0.0,
-          "ap1": 0.0,
-          "ap3": 0.0,
-          "topk": 0.0,
-          "shortlist_mean": 0.0,
-          "shortlist_mean_returned": 0.0,
-          "abstained": 1.0,
-          "top1_right": 0,
-          "top3_right": 0,
-          "topk_right": 0,
-          "n": 1000
-        },
-        "continuous": {
-          "top1": 0.0,
-          "top3": 0.0,
-          "ap1": 0.0,
-          "ap3": 0.0,
-          "topk": 0.0,
-          "shortlist_mean": 0.0,
-          "shortlist_mean_returned": 0.0,
-          "abstained": 1.0,
-          "top1_right": 0,
-          "top3_right": 0,
-          "topk_right": 0,
-          "n": 1000
-        },
-        "scc_source": {
-          "top1": 0.0,
-          "top3": 0.0,
-          "ap1": 0.0,
-          "ap3": 0.0,
-          "topk": 0.0,
-          "shortlist_mean": 0.0,
-          "shortlist_mean_returned": 0.0,
-          "abstained": 1.0,
-          "top1_right": 0,
-          "top3_right": 0,
-          "topk_right": 0,
-          "n": 1000
-        },
-        "scc_manipulated": {
-          "top1": 0.0,
-          "top3": 0.0,
-          "ap1": 0.0,
-          "ap3": 0.0,
-          "topk": 0.0,
-          "shortlist_mean": 0.0,
-          "shortlist_mean_returned": 0.0,
-          "abstained": 1.0,
-          "top1_right": 0,
-          "top3_right": 0,
-          "topk_right": 0,
-          "n": 1000
-        }
-      }
-    },
-    "per_fault": {
-      "1": {
-        "description": "A/C feed ratio, B composition constant (stream 4)",
-        "sensor": "xmeas_23",
-        "arguable": true,
-        "runs": 500,
-        "label_anomalous": 0.0,
-        "label_rejected": 1.0,
-        "label_rejected_outside": 0.0,
-        "label_in_selected_scc": 1.0,
-        "shortlist_mean": 5.0,
-        "scc_size": 38,
-        "median_label_rank": 3.0,
-        "median_label_scc_rank": 3.0,
-        "top1": [
-          [
-            "xmv_3",
-            496
-          ],
-          [
-            "xmeas_1",
-            4
-          ]
-        ],
-        "metrics": {
+      "families": {
+        "step": {
           "hard": {
-            "n": 500,
             "top1": 0.0,
             "top3": 0.0,
-            "strict3": 0.0,
             "ap1": 0.0,
             "ap3": 0.0,
             "topk": 0.0,
-            "shortlist_mean": 1.0,
-            "shortlist_mean_returned": 1.0,
-            "abstained": 0.0,
+            "shortlist_mean": 0.7142857142857143,
+            "shortlist_mean_returned": 0.7142857142857143,
+            "abstained": 0.2857142857142857,
             "top1_right": 0,
             "top3_right": 0,
-            "topk_right": 0
+            "topk_right": 0,
+            "abstained_right": 1000,
+            "n": 3500
           },
           "continuous": {
-            "n": 500,
             "top1": 0.0,
-            "top3": 1.0,
-            "strict3": 1.0,
+            "top3": 0.14285714285714285,
             "ap1": 0.0,
-            "ap3": 0.3333333333333333,
+            "ap3": 0.047619047619047616,
             "topk": 0.0,
-            "shortlist_mean": 1.0,
-            "shortlist_mean_returned": 1.0,
-            "abstained": 0.0,
+            "shortlist_mean": 0.7142857142857143,
+            "shortlist_mean_returned": 0.7142857142857143,
+            "abstained": 0.2857142857142857,
             "top1_right": 0,
             "top3_right": 500,
-            "topk_right": 0
+            "topk_right": 0,
+            "abstained_right": 1000,
+            "n": 3500
           },
           "scc_source": {
-            "n": 500,
             "top1": 0.0,
-            "top3": 1.0,
-            "strict3": 1.0,
+            "top3": 0.22285714285714286,
             "ap1": 0.0,
-            "ap3": 0.3333333333333333,
-            "topk": 1.0,
-            "shortlist_mean": 5.0,
-            "shortlist_mean_returned": 5.0,
-            "abstained": 0.0,
+            "ap3": 0.08095238095238094,
+            "topk": 0.3842857142857143,
+            "shortlist_mean": 3.157714285714286,
+            "shortlist_mean_returned": 3.157714285714286,
+            "abstained": 0.2857142857142857,
             "top1_right": 0,
-            "top3_right": 500,
-            "topk_right": 500
+            "top3_right": 780,
+            "topk_right": 1345,
+            "abstained_right": 1000,
+            "n": 3500
           },
           "scc_manipulated": {
-            "n": 500,
             "top1": 0.0,
-            "top3": 1.0,
-            "strict3": 1.0,
+            "top3": 0.22285714285714286,
             "ap1": 0.0,
-            "ap3": 0.3333333333333333,
-            "topk": 1.0,
-            "shortlist_mean": 5.0,
-            "shortlist_mean_returned": 5.0,
-            "abstained": 0.0,
+            "ap3": 0.08095238095238094,
+            "topk": 0.3842857142857143,
+            "shortlist_mean": 3.157714285714286,
+            "shortlist_mean_returned": 3.157714285714286,
+            "abstained": 0.2857142857142857,
             "top1_right": 0,
-            "top3_right": 500,
-            "topk_right": 500
+            "top3_right": 780,
+            "topk_right": 1345,
+            "abstained_right": 1000,
+            "n": 3500
           }
-        }
-      },
-      "2": {
-        "description": "B composition, A/C ratio constant (stream 4)",
-        "sensor": "xmeas_24",
-        "arguable": true,
-        "runs": 500,
-        "label_anomalous": 0.0,
-        "label_rejected": 1.0,
-        "label_rejected_outside": 0.996,
-        "label_in_selected_scc": 1.0,
-        "shortlist_mean": 5.0,
-        "scc_size": 38,
-        "median_label_rank": 10.0,
-        "median_label_scc_rank": 8.0,
-        "top1": [
-          [
-            "xmeas_30",
-            500
-          ]
-        ],
-        "metrics": {
+        },
+        "random": {
           "hard": {
-            "n": 500,
             "top1": 0.0,
             "top3": 0.0,
-            "strict3": 0.0,
             "ap1": 0.0,
             "ap3": 0.0,
             "topk": 0.0,
-            "shortlist_mean": 1.0,
-            "shortlist_mean_returned": 1.0,
-            "abstained": 0.0,
+            "shortlist_mean": 0.329,
+            "shortlist_mean_returned": 0.75,
+            "abstained": 0.671,
             "top1_right": 0,
             "top3_right": 0,
-            "topk_right": 0
+            "topk_right": 0,
+            "abstained_right": 1342,
+            "n": 2000
           },
           "continuous": {
-            "n": 500,
             "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
+            "top3": 0.0005,
             "ap1": 0.0,
-            "ap3": 0.0,
+            "ap3": 0.00016666666666666666,
             "topk": 0.0,
-            "shortlist_mean": 1.0,
-            "shortlist_mean_returned": 1.0,
-            "abstained": 0.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          },
-          "scc_source": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 5.0,
-            "shortlist_mean_returned": 5.0,
-            "abstained": 0.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          },
-          "scc_manipulated": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 5.0,
-            "shortlist_mean_returned": 5.0,
-            "abstained": 0.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          }
-        }
-      },
-      "3": {
-        "description": "D feed temperature (stream 2)",
-        "sensor": "xmeas_2",
-        "arguable": true,
-        "runs": 500,
-        "label_anomalous": 0.0,
-        "label_rejected": 0.0,
-        "label_rejected_outside": 0.0,
-        "label_in_selected_scc": 0.0,
-        "shortlist_mean": 0.0,
-        "scc_size": 2,
-        "median_label_rank": null,
-        "median_label_scc_rank": null,
-        "top1": [
-          [
-            "(abstain)",
-            500
-          ]
-        ],
-        "metrics": {
-          "hard": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 0.0,
-            "shortlist_mean_returned": 0.0,
-            "abstained": 1.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          },
-          "continuous": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 0.0,
-            "shortlist_mean_returned": 0.0,
-            "abstained": 1.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          },
-          "scc_source": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 0.0,
-            "shortlist_mean_returned": 0.0,
-            "abstained": 1.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          },
-          "scc_manipulated": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 0.0,
-            "shortlist_mean_returned": 0.0,
-            "abstained": 1.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          }
-        }
-      },
-      "4": {
-        "description": "Reactor cooling water inlet temperature",
-        "sensor": "xmeas_21",
-        "arguable": true,
-        "runs": 500,
-        "label_anomalous": 0.0,
-        "label_rejected": 1.0,
-        "label_rejected_outside": 0.0,
-        "label_in_selected_scc": 1.0,
-        "shortlist_mean": 5.0,
-        "scc_size": 38,
-        "median_label_rank": 5.0,
-        "median_label_scc_rank": 4.0,
-        "top1": [
-          [
-            "xmv_10",
-            500
-          ]
-        ],
-        "metrics": {
-          "hard": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 1.0,
-            "shortlist_mean_returned": 1.0,
-            "abstained": 0.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          },
-          "continuous": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 1.0,
-            "shortlist_mean_returned": 1.0,
-            "abstained": 0.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          },
-          "scc_source": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.16,
-            "strict3": 0.16,
-            "ap1": 0.0,
-            "ap3": 0.05466666666666666,
-            "topk": 1.0,
-            "shortlist_mean": 5.0,
-            "shortlist_mean_returned": 5.0,
-            "abstained": 0.0,
-            "top1_right": 0,
-            "top3_right": 80,
-            "topk_right": 500
-          },
-          "scc_manipulated": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.16,
-            "strict3": 0.16,
-            "ap1": 0.0,
-            "ap3": 0.05466666666666666,
-            "topk": 1.0,
-            "shortlist_mean": 5.0,
-            "shortlist_mean_returned": 5.0,
-            "abstained": 0.0,
-            "top1_right": 0,
-            "top3_right": 80,
-            "topk_right": 500
-          }
-        }
-      },
-      "5": {
-        "description": "Condenser cooling water inlet temperature",
-        "sensor": "xmeas_22",
-        "arguable": true,
-        "runs": 500,
-        "label_anomalous": 0.0,
-        "label_rejected": 0.0,
-        "label_rejected_outside": 0.0,
-        "label_in_selected_scc": 0.0,
-        "shortlist_mean": 0.0,
-        "scc_size": 38,
-        "median_label_rank": null,
-        "median_label_scc_rank": null,
-        "top1": [
-          [
-            "(abstain)",
-            500
-          ]
-        ],
-        "metrics": {
-          "hard": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 0.0,
-            "shortlist_mean_returned": 0.0,
-            "abstained": 1.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          },
-          "continuous": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 0.0,
-            "shortlist_mean_returned": 0.0,
-            "abstained": 1.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          },
-          "scc_source": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 0.0,
-            "shortlist_mean_returned": 0.0,
-            "abstained": 1.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          },
-          "scc_manipulated": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 0.0,
-            "shortlist_mean_returned": 0.0,
-            "abstained": 1.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          }
-        }
-      },
-      "6": {
-        "description": "A feed loss (stream 1)",
-        "sensor": "xmeas_1",
-        "arguable": false,
-        "runs": 500,
-        "label_anomalous": 1.0,
-        "label_rejected": 1.0,
-        "label_rejected_outside": 1.0,
-        "label_in_selected_scc": 0.276,
-        "shortlist_mean": 2.104,
-        "scc_size": 38,
-        "median_label_rank": 14.0,
-        "median_label_scc_rank": 11.0,
-        "top1": [
-          [
-            "xmeas_7",
-            358
-          ],
-          [
-            "xmeas_11",
-            138
-          ],
-          [
-            "xmeas_13",
-            4
-          ]
-        ],
-        "metrics": {
-          "hard": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 1.0,
-            "shortlist_mean_returned": 1.0,
-            "abstained": 0.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          },
-          "continuous": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 1.0,
-            "shortlist_mean_returned": 1.0,
-            "abstained": 0.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          },
-          "scc_source": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 2.104,
-            "shortlist_mean_returned": 2.104,
-            "abstained": 0.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          },
-          "scc_manipulated": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 2.104,
-            "shortlist_mean_returned": 2.104,
-            "abstained": 0.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          }
-        }
-      },
-      "7": {
-        "description": "C header pressure loss, reduced stream 4 availability",
-        "sensor": "xmeas_4",
-        "arguable": true,
-        "runs": 500,
-        "label_anomalous": 0.0,
-        "label_rejected": 1.0,
-        "label_rejected_outside": 0.0,
-        "label_in_selected_scc": 1.0,
-        "shortlist_mean": 5.0,
-        "scc_size": 38,
-        "median_label_rank": 4.0,
-        "median_label_scc_rank": 4.0,
-        "top1": [
-          [
-            "xmv_4",
-            500
-          ]
-        ],
-        "metrics": {
-          "hard": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 1.0,
-            "shortlist_mean_returned": 1.0,
-            "abstained": 0.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          },
-          "continuous": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 1.0,
-            "shortlist_mean_returned": 1.0,
-            "abstained": 0.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          },
-          "scc_source": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.4,
-            "strict3": 0.4,
-            "ap1": 0.0,
-            "ap3": 0.17866666666666667,
-            "topk": 0.69,
-            "shortlist_mean": 5.0,
-            "shortlist_mean_returned": 5.0,
-            "abstained": 0.0,
-            "top1_right": 0,
-            "top3_right": 200,
-            "topk_right": 345
-          },
-          "scc_manipulated": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.4,
-            "strict3": 0.4,
-            "ap1": 0.0,
-            "ap3": 0.17866666666666667,
-            "topk": 0.69,
-            "shortlist_mean": 5.0,
-            "shortlist_mean_returned": 5.0,
-            "abstained": 0.0,
-            "top1_right": 0,
-            "top3_right": 200,
-            "topk_right": 345
-          }
-        }
-      },
-      "9": {
-        "description": "D feed temperature, random variation (stream 2)",
-        "sensor": "xmeas_2",
-        "arguable": true,
-        "runs": 500,
-        "label_anomalous": 0.0,
-        "label_rejected": 0.0,
-        "label_rejected_outside": 0.0,
-        "label_in_selected_scc": 0.0,
-        "shortlist_mean": 0.0,
-        "scc_size": 2,
-        "median_label_rank": null,
-        "median_label_scc_rank": null,
-        "top1": [
-          [
-            "(abstain)",
-            500
-          ]
-        ],
-        "metrics": {
-          "hard": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 0.0,
-            "shortlist_mean_returned": 0.0,
-            "abstained": 1.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          },
-          "continuous": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 0.0,
-            "shortlist_mean_returned": 0.0,
-            "abstained": 1.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          },
-          "scc_source": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 0.0,
-            "shortlist_mean_returned": 0.0,
-            "abstained": 1.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          },
-          "scc_manipulated": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 0.0,
-            "shortlist_mean_returned": 0.0,
-            "abstained": 1.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          }
-        }
-      },
-      "10": {
-        "description": "C feed temperature, random variation (stream 4)",
-        "sensor": "xmeas_4",
-        "arguable": true,
-        "runs": 500,
-        "label_anomalous": 0.0,
-        "label_rejected": 0.208,
-        "label_rejected_outside": 0.0,
-        "label_in_selected_scc": 0.188,
-        "shortlist_mean": 0.96,
-        "scc_size": 38,
-        "median_label_rank": 33.0,
-        "median_label_scc_rank": 23.0,
-        "top1": [
-          [
-            "(abstain)",
-            396
-          ],
-          [
-            "xmeas_19",
-            45
-          ],
-          [
-            "xmv_9",
-            25
-          ],
-          [
-            "xmeas_18",
-            24
-          ],
-          [
-            "xmeas_7",
-            10
-          ]
-        ],
-        "metrics": {
-          "hard": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 0.208,
-            "shortlist_mean_returned": 1.0,
-            "abstained": 0.792,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          },
-          "continuous": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 0.208,
-            "shortlist_mean_returned": 1.0,
-            "abstained": 0.792,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          },
-          "scc_source": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.002,
-            "shortlist_mean": 0.96,
-            "shortlist_mean_returned": 4.615384615384615,
-            "abstained": 0.792,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 1
-          },
-          "scc_manipulated": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.002,
-            "shortlist_mean": 0.96,
-            "shortlist_mean_returned": 4.615384615384615,
-            "abstained": 0.792,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 1
-          }
-        }
-      },
-      "11": {
-        "description": "Reactor cooling water inlet temperature, random variation",
-        "sensor": "xmeas_21",
-        "arguable": true,
-        "runs": 500,
-        "label_anomalous": 0.0,
-        "label_rejected": 0.216,
-        "label_rejected_outside": 0.0,
-        "label_in_selected_scc": 0.216,
-        "shortlist_mean": 1.08,
-        "scc_size": 38,
-        "median_label_rank": 7.0,
-        "median_label_scc_rank": 5.0,
-        "top1": [
-          [
-            "(abstain)",
-            392
-          ],
-          [
-            "xmv_10",
-            108
-          ]
-        ],
-        "metrics": {
-          "hard": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 0.216,
-            "shortlist_mean_returned": 1.0,
-            "abstained": 0.784,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          },
-          "continuous": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 0.216,
-            "shortlist_mean_returned": 1.0,
-            "abstained": 0.784,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          },
-          "scc_source": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.012,
-            "strict3": 0.012,
-            "ap1": 0.0,
-            "ap3": 0.004,
-            "topk": 0.13,
-            "shortlist_mean": 1.08,
-            "shortlist_mean_returned": 5.0,
-            "abstained": 0.784,
-            "top1_right": 0,
-            "top3_right": 6,
-            "topk_right": 65
-          },
-          "scc_manipulated": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.012,
-            "strict3": 0.012,
-            "ap1": 0.0,
-            "ap3": 0.004,
-            "topk": 0.13,
-            "shortlist_mean": 1.08,
-            "shortlist_mean_returned": 5.0,
-            "abstained": 0.784,
-            "top1_right": 0,
-            "top3_right": 6,
-            "topk_right": 65
-          }
-        }
-      },
-      "12": {
-        "description": "Condenser cooling water inlet temperature, random variation",
-        "sensor": "xmeas_22",
-        "arguable": true,
-        "runs": 500,
-        "label_anomalous": 0.096,
-        "label_rejected": 0.892,
-        "label_rejected_outside": 0.47,
-        "label_in_selected_scc": 0.418,
-        "shortlist_mean": 2.564,
-        "scc_size": 38,
-        "median_label_rank": 15.0,
-        "median_label_scc_rank": 10.0,
-        "top1": [
-          [
-            "xmeas_7",
-            237
-          ],
-          [
-            "xmv_9",
-            114
-          ],
-          [
-            "(abstain)",
-            54
-          ],
-          [
-            "xmeas_4",
-            37
-          ],
-          [
-            "xmeas_11",
-            18
-          ]
-        ],
-        "metrics": {
-          "hard": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 0.892,
-            "shortlist_mean_returned": 1.0,
-            "abstained": 0.108,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          },
-          "continuous": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.002,
-            "strict3": 0.002,
-            "ap1": 0.0,
-            "ap3": 0.0006666666666666666,
-            "topk": 0.0,
-            "shortlist_mean": 0.892,
-            "shortlist_mean_returned": 1.0,
-            "abstained": 0.108,
+            "shortlist_mean": 0.329,
+            "shortlist_mean_returned": 0.75,
+            "abstained": 0.671,
             "top1_right": 0,
             "top3_right": 1,
-            "topk_right": 0
+            "topk_right": 0,
+            "abstained_right": 1342,
+            "n": 2000
           },
           "scc_source": {
-            "n": 500,
             "top1": 0.0,
-            "top3": 0.01,
-            "strict3": 0.01,
+            "top3": 0.0055,
             "ap1": 0.0,
-            "ap3": 0.004,
-            "topk": 0.176,
-            "shortlist_mean": 2.564,
-            "shortlist_mean_returned": 2.874439461883408,
-            "abstained": 0.108,
+            "ap3": 0.002,
+            "topk": 0.077,
+            "shortlist_mean": 1.151,
+            "shortlist_mean_returned": 3.122456019317006,
+            "abstained": 0.671,
             "top1_right": 0,
-            "top3_right": 5,
-            "topk_right": 88
+            "top3_right": 11,
+            "topk_right": 154,
+            "abstained_right": 1342,
+            "n": 2000
           },
           "scc_manipulated": {
-            "n": 500,
             "top1": 0.0,
-            "top3": 0.01,
-            "strict3": 0.01,
+            "top3": 0.0055,
             "ap1": 0.0,
-            "ap3": 0.004,
-            "topk": 0.176,
-            "shortlist_mean": 2.572,
-            "shortlist_mean_returned": 2.883408071748879,
-            "abstained": 0.108,
+            "ap3": 0.002,
+            "topk": 0.077,
+            "shortlist_mean": 1.153,
+            "shortlist_mean_returned": 3.1246981717833737,
+            "abstained": 0.671,
             "top1_right": 0,
-            "top3_right": 5,
-            "topk_right": 88
+            "top3_right": 11,
+            "topk_right": 154,
+            "abstained_right": 1342,
+            "n": 2000
+          }
+        },
+        "sticking": {
+          "hard": {
+            "top1": 0.0,
+            "top3": 0.0,
+            "ap1": 0.0,
+            "ap3": 0.0,
+            "topk": 0.0,
+            "shortlist_mean": 0.0,
+            "shortlist_mean_returned": 0.0,
+            "abstained": 1.0,
+            "top1_right": 0,
+            "top3_right": 0,
+            "topk_right": 0,
+            "abstained_right": 1000,
+            "n": 1000
+          },
+          "continuous": {
+            "top1": 0.0,
+            "top3": 0.0,
+            "ap1": 0.0,
+            "ap3": 0.0,
+            "topk": 0.0,
+            "shortlist_mean": 0.0,
+            "shortlist_mean_returned": 0.0,
+            "abstained": 1.0,
+            "top1_right": 0,
+            "top3_right": 0,
+            "topk_right": 0,
+            "abstained_right": 1000,
+            "n": 1000
+          },
+          "scc_source": {
+            "top1": 0.0,
+            "top3": 0.0,
+            "ap1": 0.0,
+            "ap3": 0.0,
+            "topk": 0.0,
+            "shortlist_mean": 0.0,
+            "shortlist_mean_returned": 0.0,
+            "abstained": 1.0,
+            "top1_right": 0,
+            "top3_right": 0,
+            "topk_right": 0,
+            "abstained_right": 1000,
+            "n": 1000
+          },
+          "scc_manipulated": {
+            "top1": 0.0,
+            "top3": 0.0,
+            "ap1": 0.0,
+            "ap3": 0.0,
+            "topk": 0.0,
+            "shortlist_mean": 0.0,
+            "shortlist_mean_returned": 0.0,
+            "abstained": 1.0,
+            "top1_right": 0,
+            "top3_right": 0,
+            "topk_right": 0,
+            "abstained_right": 1000,
+            "n": 1000
           }
         }
       },
-      "14": {
-        "description": "Reactor cooling water valve sticking",
-        "sensor": "xmv_10",
-        "arguable": true,
-        "runs": 500,
-        "label_anomalous": 0.0,
-        "label_rejected": 0.0,
-        "label_rejected_outside": 0.0,
-        "label_in_selected_scc": 0.0,
-        "shortlist_mean": 0.0,
-        "scc_size": 38,
-        "median_label_rank": null,
-        "median_label_scc_rank": null,
-        "top1": [
-          [
-            "(abstain)",
-            500
-          ]
-        ],
-        "metrics": {
+      "per_fault": {
+        "1": {
+          "runs": 500,
+          "label_anomalous": 0.0,
+          "label_rejected": 1.0,
+          "label_rejected_outside": 0.0,
+          "label_in_selected_scc": 1.0,
+          "shortlist_mean": 5.0,
+          "median_label_rank": 3.0,
+          "median_label_scc_rank": 3.0,
+          "top1": [
+            [
+              "xmv_3",
+              496
+            ],
+            [
+              "xmeas_1",
+              4
+            ]
+          ],
+          "metrics": {
+            "hard": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 1.0,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "continuous": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 1.0,
+              "strict3": 1.0,
+              "ap1": 0.0,
+              "ap3": 0.3333333333333333,
+              "topk": 0.0,
+              "shortlist_mean": 1.0,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 500,
+              "topk_right": 0
+            },
+            "scc_source": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 1.0,
+              "strict3": 1.0,
+              "ap1": 0.0,
+              "ap3": 0.3333333333333333,
+              "topk": 1.0,
+              "shortlist_mean": 5.0,
+              "shortlist_mean_returned": 5.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 500,
+              "topk_right": 500
+            },
+            "scc_manipulated": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 1.0,
+              "strict3": 1.0,
+              "ap1": 0.0,
+              "ap3": 0.3333333333333333,
+              "topk": 1.0,
+              "shortlist_mean": 5.0,
+              "shortlist_mean_returned": 5.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 500,
+              "topk_right": 500
+            }
+          },
+          "description": "A/C feed ratio, B composition constant (stream 4)",
+          "sensor": "xmeas_23",
+          "arguable": true,
+          "scc_size": 38
+        },
+        "2": {
+          "runs": 500,
+          "label_anomalous": 0.0,
+          "label_rejected": 1.0,
+          "label_rejected_outside": 0.996,
+          "label_in_selected_scc": 1.0,
+          "shortlist_mean": 5.0,
+          "median_label_rank": 10.0,
+          "median_label_scc_rank": 8.0,
+          "top1": [
+            [
+              "xmeas_30",
+              500
+            ]
+          ],
+          "metrics": {
+            "hard": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 1.0,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "continuous": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 1.0,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_source": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 5.0,
+              "shortlist_mean_returned": 5.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_manipulated": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 5.0,
+              "shortlist_mean_returned": 5.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            }
+          },
+          "description": "B composition, A/C ratio constant (stream 4)",
+          "sensor": "xmeas_24",
+          "arguable": true,
+          "scc_size": 38
+        },
+        "3": {
+          "runs": 500,
+          "label_anomalous": 0.0,
+          "label_rejected": 0.0,
+          "label_rejected_outside": 0.0,
+          "label_in_selected_scc": 0.0,
+          "shortlist_mean": 0.0,
+          "median_label_rank": null,
+          "median_label_scc_rank": null,
+          "top1": [
+            [
+              "(abstain)",
+              500
+            ]
+          ],
+          "metrics": {
+            "hard": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.0,
+              "shortlist_mean_returned": 0.0,
+              "abstained": 1.0,
+              "abstained_right": 500,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "continuous": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.0,
+              "shortlist_mean_returned": 0.0,
+              "abstained": 1.0,
+              "abstained_right": 500,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_source": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.0,
+              "shortlist_mean_returned": 0.0,
+              "abstained": 1.0,
+              "abstained_right": 500,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_manipulated": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.0,
+              "shortlist_mean_returned": 0.0,
+              "abstained": 1.0,
+              "abstained_right": 500,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            }
+          },
+          "description": "D feed temperature (stream 2)",
+          "sensor": "xmeas_2",
+          "arguable": true,
+          "scc_size": 2
+        },
+        "4": {
+          "runs": 500,
+          "label_anomalous": 0.0,
+          "label_rejected": 1.0,
+          "label_rejected_outside": 0.0,
+          "label_in_selected_scc": 1.0,
+          "shortlist_mean": 5.0,
+          "median_label_rank": 5.0,
+          "median_label_scc_rank": 4.0,
+          "top1": [
+            [
+              "xmv_10",
+              500
+            ]
+          ],
+          "metrics": {
+            "hard": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 1.0,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "continuous": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 1.0,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_source": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.16,
+              "strict3": 0.16,
+              "ap1": 0.0,
+              "ap3": 0.05466666666666666,
+              "topk": 1.0,
+              "shortlist_mean": 5.0,
+              "shortlist_mean_returned": 5.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 80,
+              "topk_right": 500
+            },
+            "scc_manipulated": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.16,
+              "strict3": 0.16,
+              "ap1": 0.0,
+              "ap3": 0.05466666666666666,
+              "topk": 1.0,
+              "shortlist_mean": 5.0,
+              "shortlist_mean_returned": 5.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 80,
+              "topk_right": 500
+            }
+          },
+          "description": "Reactor cooling water inlet temperature",
+          "sensor": "xmeas_21",
+          "arguable": true,
+          "scc_size": 38
+        },
+        "5": {
+          "runs": 500,
+          "label_anomalous": 0.0,
+          "label_rejected": 0.0,
+          "label_rejected_outside": 0.0,
+          "label_in_selected_scc": 0.0,
+          "shortlist_mean": 0.0,
+          "median_label_rank": null,
+          "median_label_scc_rank": null,
+          "top1": [
+            [
+              "(abstain)",
+              500
+            ]
+          ],
+          "metrics": {
+            "hard": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.0,
+              "shortlist_mean_returned": 0.0,
+              "abstained": 1.0,
+              "abstained_right": 500,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "continuous": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.0,
+              "shortlist_mean_returned": 0.0,
+              "abstained": 1.0,
+              "abstained_right": 500,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_source": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.0,
+              "shortlist_mean_returned": 0.0,
+              "abstained": 1.0,
+              "abstained_right": 500,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_manipulated": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.0,
+              "shortlist_mean_returned": 0.0,
+              "abstained": 1.0,
+              "abstained_right": 500,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            }
+          },
+          "description": "Condenser cooling water inlet temperature",
+          "sensor": "xmeas_22",
+          "arguable": true,
+          "scc_size": 38
+        },
+        "6": {
+          "runs": 500,
+          "label_anomalous": 1.0,
+          "label_rejected": 1.0,
+          "label_rejected_outside": 1.0,
+          "label_in_selected_scc": 0.276,
+          "shortlist_mean": 2.104,
+          "median_label_rank": 14.0,
+          "median_label_scc_rank": 11.0,
+          "top1": [
+            [
+              "xmeas_7",
+              358
+            ],
+            [
+              "xmeas_11",
+              138
+            ],
+            [
+              "xmeas_13",
+              4
+            ]
+          ],
+          "metrics": {
+            "hard": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 1.0,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "continuous": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 1.0,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_source": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 2.104,
+              "shortlist_mean_returned": 2.104,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_manipulated": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 2.104,
+              "shortlist_mean_returned": 2.104,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            }
+          },
+          "description": "A feed loss (stream 1)",
+          "sensor": "xmeas_1",
+          "arguable": false,
+          "scc_size": 38
+        },
+        "7": {
+          "runs": 500,
+          "label_anomalous": 0.0,
+          "label_rejected": 1.0,
+          "label_rejected_outside": 0.0,
+          "label_in_selected_scc": 1.0,
+          "shortlist_mean": 5.0,
+          "median_label_rank": 4.0,
+          "median_label_scc_rank": 4.0,
+          "top1": [
+            [
+              "xmv_4",
+              500
+            ]
+          ],
+          "metrics": {
+            "hard": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 1.0,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "continuous": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 1.0,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_source": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.4,
+              "strict3": 0.4,
+              "ap1": 0.0,
+              "ap3": 0.17866666666666667,
+              "topk": 0.69,
+              "shortlist_mean": 5.0,
+              "shortlist_mean_returned": 5.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 200,
+              "topk_right": 345
+            },
+            "scc_manipulated": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.4,
+              "strict3": 0.4,
+              "ap1": 0.0,
+              "ap3": 0.17866666666666667,
+              "topk": 0.69,
+              "shortlist_mean": 5.0,
+              "shortlist_mean_returned": 5.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 200,
+              "topk_right": 345
+            }
+          },
+          "description": "C header pressure loss, reduced stream 4 availability",
+          "sensor": "xmeas_4",
+          "arguable": true,
+          "scc_size": 38
+        },
+        "9": {
+          "runs": 500,
+          "label_anomalous": 0.0,
+          "label_rejected": 0.0,
+          "label_rejected_outside": 0.0,
+          "label_in_selected_scc": 0.0,
+          "shortlist_mean": 0.0,
+          "median_label_rank": null,
+          "median_label_scc_rank": null,
+          "top1": [
+            [
+              "(abstain)",
+              500
+            ]
+          ],
+          "metrics": {
+            "hard": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.0,
+              "shortlist_mean_returned": 0.0,
+              "abstained": 1.0,
+              "abstained_right": 500,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "continuous": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.0,
+              "shortlist_mean_returned": 0.0,
+              "abstained": 1.0,
+              "abstained_right": 500,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_source": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.0,
+              "shortlist_mean_returned": 0.0,
+              "abstained": 1.0,
+              "abstained_right": 500,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_manipulated": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.0,
+              "shortlist_mean_returned": 0.0,
+              "abstained": 1.0,
+              "abstained_right": 500,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            }
+          },
+          "description": "D feed temperature, random variation (stream 2)",
+          "sensor": "xmeas_2",
+          "arguable": true,
+          "scc_size": 2
+        },
+        "10": {
+          "runs": 500,
+          "label_anomalous": 0.0,
+          "label_rejected": 0.208,
+          "label_rejected_outside": 0.0,
+          "label_in_selected_scc": 0.188,
+          "shortlist_mean": 0.96,
+          "median_label_rank": 33.0,
+          "median_label_scc_rank": 23.0,
+          "top1": [
+            [
+              "(abstain)",
+              396
+            ],
+            [
+              "xmeas_19",
+              45
+            ],
+            [
+              "xmv_9",
+              25
+            ],
+            [
+              "xmeas_18",
+              24
+            ],
+            [
+              "xmeas_7",
+              10
+            ]
+          ],
+          "metrics": {
+            "hard": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.208,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.792,
+              "abstained_right": 396,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "continuous": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.208,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.792,
+              "abstained_right": 396,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_source": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.002,
+              "shortlist_mean": 0.96,
+              "shortlist_mean_returned": 4.615384615384615,
+              "abstained": 0.792,
+              "abstained_right": 396,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 1
+            },
+            "scc_manipulated": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.002,
+              "shortlist_mean": 0.96,
+              "shortlist_mean_returned": 4.615384615384615,
+              "abstained": 0.792,
+              "abstained_right": 396,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 1
+            }
+          },
+          "description": "C feed temperature, random variation (stream 4)",
+          "sensor": "xmeas_4",
+          "arguable": true,
+          "scc_size": 38
+        },
+        "11": {
+          "runs": 500,
+          "label_anomalous": 0.0,
+          "label_rejected": 0.216,
+          "label_rejected_outside": 0.0,
+          "label_in_selected_scc": 0.216,
+          "shortlist_mean": 1.08,
+          "median_label_rank": 7.0,
+          "median_label_scc_rank": 5.0,
+          "top1": [
+            [
+              "(abstain)",
+              392
+            ],
+            [
+              "xmv_10",
+              108
+            ]
+          ],
+          "metrics": {
+            "hard": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.216,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.784,
+              "abstained_right": 392,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "continuous": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.216,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.784,
+              "abstained_right": 392,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_source": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.012,
+              "strict3": 0.012,
+              "ap1": 0.0,
+              "ap3": 0.004,
+              "topk": 0.13,
+              "shortlist_mean": 1.08,
+              "shortlist_mean_returned": 5.0,
+              "abstained": 0.784,
+              "abstained_right": 392,
+              "top1_right": 0,
+              "top3_right": 6,
+              "topk_right": 65
+            },
+            "scc_manipulated": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.012,
+              "strict3": 0.012,
+              "ap1": 0.0,
+              "ap3": 0.004,
+              "topk": 0.13,
+              "shortlist_mean": 1.08,
+              "shortlist_mean_returned": 5.0,
+              "abstained": 0.784,
+              "abstained_right": 392,
+              "top1_right": 0,
+              "top3_right": 6,
+              "topk_right": 65
+            }
+          },
+          "description": "Reactor cooling water inlet temperature, random variation",
+          "sensor": "xmeas_21",
+          "arguable": true,
+          "scc_size": 38
+        },
+        "12": {
+          "runs": 500,
+          "label_anomalous": 0.096,
+          "label_rejected": 0.892,
+          "label_rejected_outside": 0.47,
+          "label_in_selected_scc": 0.418,
+          "shortlist_mean": 2.564,
+          "median_label_rank": 15.0,
+          "median_label_scc_rank": 10.0,
+          "top1": [
+            [
+              "xmeas_7",
+              237
+            ],
+            [
+              "xmv_9",
+              114
+            ],
+            [
+              "(abstain)",
+              54
+            ],
+            [
+              "xmeas_4",
+              37
+            ],
+            [
+              "xmeas_11",
+              18
+            ]
+          ],
+          "metrics": {
+            "hard": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.892,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.108,
+              "abstained_right": 54,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "continuous": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.002,
+              "strict3": 0.002,
+              "ap1": 0.0,
+              "ap3": 0.0006666666666666666,
+              "topk": 0.0,
+              "shortlist_mean": 0.892,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.108,
+              "abstained_right": 54,
+              "top1_right": 0,
+              "top3_right": 1,
+              "topk_right": 0
+            },
+            "scc_source": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.01,
+              "strict3": 0.01,
+              "ap1": 0.0,
+              "ap3": 0.004,
+              "topk": 0.176,
+              "shortlist_mean": 2.564,
+              "shortlist_mean_returned": 2.874439461883408,
+              "abstained": 0.108,
+              "abstained_right": 54,
+              "top1_right": 0,
+              "top3_right": 5,
+              "topk_right": 88
+            },
+            "scc_manipulated": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.01,
+              "strict3": 0.01,
+              "ap1": 0.0,
+              "ap3": 0.004,
+              "topk": 0.176,
+              "shortlist_mean": 2.572,
+              "shortlist_mean_returned": 2.883408071748879,
+              "abstained": 0.108,
+              "abstained_right": 54,
+              "top1_right": 0,
+              "top3_right": 5,
+              "topk_right": 88
+            }
+          },
+          "description": "Condenser cooling water inlet temperature, random variation",
+          "sensor": "xmeas_22",
+          "arguable": true,
+          "scc_size": 38
+        },
+        "14": {
+          "runs": 500,
+          "label_anomalous": 0.0,
+          "label_rejected": 0.0,
+          "label_rejected_outside": 0.0,
+          "label_in_selected_scc": 0.0,
+          "shortlist_mean": 0.0,
+          "median_label_rank": null,
+          "median_label_scc_rank": null,
+          "top1": [
+            [
+              "(abstain)",
+              500
+            ]
+          ],
+          "metrics": {
+            "hard": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.0,
+              "shortlist_mean_returned": 0.0,
+              "abstained": 1.0,
+              "abstained_right": 500,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "continuous": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.0,
+              "shortlist_mean_returned": 0.0,
+              "abstained": 1.0,
+              "abstained_right": 500,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_source": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.0,
+              "shortlist_mean_returned": 0.0,
+              "abstained": 1.0,
+              "abstained_right": 500,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_manipulated": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.0,
+              "shortlist_mean_returned": 0.0,
+              "abstained": 1.0,
+              "abstained_right": 500,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            }
+          },
+          "description": "Reactor cooling water valve sticking",
+          "sensor": "xmv_10",
+          "arguable": true,
+          "scc_size": 38
+        },
+        "15": {
+          "runs": 500,
+          "label_anomalous": 0.0,
+          "label_rejected": 0.0,
+          "label_rejected_outside": 0.0,
+          "label_in_selected_scc": 0.0,
+          "shortlist_mean": 0.0,
+          "median_label_rank": null,
+          "median_label_scc_rank": null,
+          "top1": [
+            [
+              "(abstain)",
+              500
+            ]
+          ],
+          "metrics": {
+            "hard": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.0,
+              "shortlist_mean_returned": 0.0,
+              "abstained": 1.0,
+              "abstained_right": 500,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "continuous": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.0,
+              "shortlist_mean_returned": 0.0,
+              "abstained": 1.0,
+              "abstained_right": 500,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_source": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.0,
+              "shortlist_mean_returned": 0.0,
+              "abstained": 1.0,
+              "abstained_right": 500,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_manipulated": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.0,
+              "shortlist_mean_returned": 0.0,
+              "abstained": 1.0,
+              "abstained_right": 500,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            }
+          },
+          "description": "Condenser cooling water valve sticking",
+          "sensor": "xmv_11",
+          "arguable": true,
+          "scc_size": 38
+        }
+      }
+    },
+    "onset": {
+      "pooled": {
+        "hard": {
+          "n": 6500,
+          "top1": 0.0,
+          "top3": 0.0,
+          "strict3": 0.0,
+          "ap1": 0.0,
+          "ap3": 0.0,
+          "topk": 0.0,
+          "shortlist_mean": 0.4733846153846154,
+          "shortlist_mean_returned": 1.0,
+          "abstained": 0.5266153846153846,
+          "abstained_right": 3423,
+          "top1_right": 0,
+          "top3_right": 0,
+          "topk_right": 0
+        },
+        "continuous": {
+          "n": 6500,
+          "top1": 0.010923076923076923,
+          "top3": 0.154,
+          "strict3": 0.154,
+          "ap1": 0.010923076923076923,
+          "ap3": 0.06969230769230769,
+          "topk": 0.010923076923076923,
+          "shortlist_mean": 0.4733846153846154,
+          "shortlist_mean_returned": 1.0,
+          "abstained": 0.5266153846153846,
+          "abstained_right": 3423,
+          "top1_right": 71,
+          "top3_right": 1001,
+          "topk_right": 71
+        },
+        "scc_source": {
+          "n": 6500,
+          "top1": 0.01353846153846154,
+          "top3": 0.24707692307692308,
+          "strict3": 0.24707692307692308,
+          "ap1": 0.01353846153846154,
+          "ap3": 0.1134102564102564,
+          "topk": 0.27707692307692305,
+          "shortlist_mean": 1.6543076923076923,
+          "shortlist_mean_returned": 3.4946376340591487,
+          "abstained": 0.5266153846153846,
+          "abstained_right": 3423,
+          "top1_right": 88,
+          "top3_right": 1606,
+          "topk_right": 1801
+        },
+        "scc_manipulated": {
+          "n": 6500,
+          "top1": 0.01353846153846154,
+          "top3": 0.24707692307692308,
+          "strict3": 0.24707692307692308,
+          "ap1": 0.01353846153846154,
+          "ap3": 0.1134102564102564,
+          "topk": 0.2775384615384615,
+          "shortlist_mean": 1.6567692307692308,
+          "shortlist_mean_returned": 3.4998375040623984,
+          "abstained": 0.5266153846153846,
+          "abstained_right": 3423,
+          "top1_right": 88,
+          "top3_right": 1606,
+          "topk_right": 1804
+        }
+      },
+      "families": {
+        "step": {
           "hard": {
-            "n": 500,
             "top1": 0.0,
             "top3": 0.0,
-            "strict3": 0.0,
             "ap1": 0.0,
             "ap3": 0.0,
             "topk": 0.0,
-            "shortlist_mean": 0.0,
-            "shortlist_mean_returned": 0.0,
-            "abstained": 1.0,
+            "shortlist_mean": 0.756,
+            "shortlist_mean_returned": 1.0,
+            "abstained": 0.244,
             "top1_right": 0,
             "top3_right": 0,
-            "topk_right": 0
+            "topk_right": 0,
+            "abstained_right": 854,
+            "n": 3500
           },
           "continuous": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 0.0,
-            "shortlist_mean_returned": 0.0,
-            "abstained": 1.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
+            "top1": 0.020285714285714285,
+            "top3": 0.2857142857142857,
+            "ap1": 0.020285714285714285,
+            "ap3": 0.12928571428571428,
+            "topk": 0.020285714285714285,
+            "shortlist_mean": 0.756,
+            "shortlist_mean_returned": 1.0,
+            "abstained": 0.244,
+            "top1_right": 71,
+            "top3_right": 1000,
+            "topk_right": 71,
+            "abstained_right": 854,
+            "n": 3500
           },
           "scc_source": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 0.0,
-            "shortlist_mean_returned": 0.0,
-            "abstained": 1.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
+            "top1": 0.024857142857142855,
+            "top3": 0.4308571428571429,
+            "ap1": 0.024857142857142855,
+            "ap3": 0.19795238095238096,
+            "topk": 0.44657142857142856,
+            "shortlist_mean": 2.5628571428571427,
+            "shortlist_mean_returned": 3.300033613445378,
+            "abstained": 0.244,
+            "top1_right": 87,
+            "top3_right": 1508,
+            "topk_right": 1563,
+            "abstained_right": 854,
+            "n": 3500
           },
           "scc_manipulated": {
-            "n": 500,
+            "top1": 0.024857142857142855,
+            "top3": 0.4308571428571429,
+            "ap1": 0.024857142857142855,
+            "ap3": 0.19795238095238096,
+            "topk": 0.44742857142857145,
+            "shortlist_mean": 2.5662857142857143,
+            "shortlist_mean_returned": 3.3126386554621847,
+            "abstained": 0.244,
+            "top1_right": 87,
+            "top3_right": 1508,
+            "topk_right": 1566,
+            "abstained_right": 854,
+            "n": 3500
+          }
+        },
+        "random": {
+          "hard": {
             "top1": 0.0,
             "top3": 0.0,
-            "strict3": 0.0,
             "ap1": 0.0,
             "ap3": 0.0,
             "topk": 0.0,
-            "shortlist_mean": 0.0,
-            "shortlist_mean_returned": 0.0,
-            "abstained": 1.0,
+            "shortlist_mean": 0.2055,
+            "shortlist_mean_returned": 1.0,
+            "abstained": 0.7945,
             "top1_right": 0,
             "top3_right": 0,
-            "topk_right": 0
+            "topk_right": 0,
+            "abstained_right": 1589,
+            "n": 2000
+          },
+          "continuous": {
+            "top1": 0.0,
+            "top3": 0.0005,
+            "ap1": 0.0,
+            "ap3": 0.00025,
+            "topk": 0.0,
+            "shortlist_mean": 0.2055,
+            "shortlist_mean_returned": 1.0,
+            "abstained": 0.7945,
+            "top1_right": 0,
+            "top3_right": 1,
+            "topk_right": 0,
+            "abstained_right": 1589,
+            "n": 2000
+          },
+          "scc_source": {
+            "top1": 0.0005,
+            "top3": 0.049,
+            "ap1": 0.0005,
+            "ap3": 0.022166666666666668,
+            "topk": 0.1185,
+            "shortlist_mean": 0.8655,
+            "shortlist_mean_returned": 3.774264768200695,
+            "abstained": 0.7945,
+            "top1_right": 1,
+            "top3_right": 98,
+            "topk_right": 237,
+            "abstained_right": 1589,
+            "n": 2000
+          },
+          "scc_manipulated": {
+            "top1": 0.0005,
+            "top3": 0.049,
+            "ap1": 0.0005,
+            "ap3": 0.022166666666666668,
+            "topk": 0.1185,
+            "shortlist_mean": 0.8675,
+            "shortlist_mean_returned": 3.7796995508093905,
+            "abstained": 0.7945,
+            "top1_right": 1,
+            "top3_right": 98,
+            "topk_right": 237,
+            "abstained_right": 1589,
+            "n": 2000
+          }
+        },
+        "sticking": {
+          "hard": {
+            "top1": 0.0,
+            "top3": 0.0,
+            "ap1": 0.0,
+            "ap3": 0.0,
+            "topk": 0.0,
+            "shortlist_mean": 0.02,
+            "shortlist_mean_returned": 1.0,
+            "abstained": 0.98,
+            "top1_right": 0,
+            "top3_right": 0,
+            "topk_right": 0,
+            "abstained_right": 980,
+            "n": 1000
+          },
+          "continuous": {
+            "top1": 0.0,
+            "top3": 0.0,
+            "ap1": 0.0,
+            "ap3": 0.0,
+            "topk": 0.0,
+            "shortlist_mean": 0.02,
+            "shortlist_mean_returned": 1.0,
+            "abstained": 0.98,
+            "top1_right": 0,
+            "top3_right": 0,
+            "topk_right": 0,
+            "abstained_right": 980,
+            "n": 1000
+          },
+          "scc_source": {
+            "top1": 0.0,
+            "top3": 0.0,
+            "ap1": 0.0,
+            "ap3": 0.0,
+            "topk": 0.001,
+            "shortlist_mean": 0.052,
+            "shortlist_mean_returned": 2.6,
+            "abstained": 0.98,
+            "top1_right": 0,
+            "top3_right": 0,
+            "topk_right": 1,
+            "abstained_right": 980,
+            "n": 1000
+          },
+          "scc_manipulated": {
+            "top1": 0.0,
+            "top3": 0.0,
+            "ap1": 0.0,
+            "ap3": 0.0,
+            "topk": 0.001,
+            "shortlist_mean": 0.052,
+            "shortlist_mean_returned": 2.6,
+            "abstained": 0.98,
+            "top1_right": 0,
+            "top3_right": 0,
+            "topk_right": 1,
+            "abstained_right": 980,
+            "n": 1000
           }
         }
       },
-      "15": {
-        "description": "Condenser cooling water valve sticking",
-        "sensor": "xmv_11",
-        "arguable": true,
-        "runs": 500,
-        "label_anomalous": 0.0,
-        "label_rejected": 0.0,
-        "label_rejected_outside": 0.0,
-        "label_in_selected_scc": 0.0,
-        "shortlist_mean": 0.0,
-        "scc_size": 38,
-        "median_label_rank": null,
-        "median_label_scc_rank": null,
-        "top1": [
-          [
-            "(abstain)",
-            500
-          ]
-        ],
-        "metrics": {
-          "hard": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 0.0,
-            "shortlist_mean_returned": 0.0,
-            "abstained": 1.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
+      "per_fault": {
+        "1": {
+          "runs": 500,
+          "label_anomalous": 1.0,
+          "label_rejected": 1.0,
+          "label_rejected_outside": 1.0,
+          "label_in_selected_scc": 0.004,
+          "shortlist_mean": 1.016,
+          "median_label_rank": 8.0,
+          "median_label_scc_rank": 6.0,
+          "top1": [
+            [
+              "xmeas_7",
+              498
+            ],
+            [
+              "xmeas_20",
+              2
+            ]
+          ],
+          "metrics": {
+            "hard": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 1.0,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "continuous": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 1.0,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_source": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 1.016,
+              "shortlist_mean_returned": 1.016,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_manipulated": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 1.016,
+              "shortlist_mean_returned": 1.016,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            }
           },
-          "continuous": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 0.0,
-            "shortlist_mean_returned": 0.0,
-            "abstained": 1.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
+          "description": "A/C feed ratio, B composition constant (stream 4)",
+          "sensor": "xmeas_23",
+          "arguable": true,
+          "scc_size": 38
+        },
+        "2": {
+          "runs": 500,
+          "label_anomalous": 0.03,
+          "label_rejected": 0.272,
+          "label_rejected_outside": 0.034,
+          "label_in_selected_scc": 0.176,
+          "shortlist_mean": 0.976,
+          "median_label_rank": 5.0,
+          "median_label_scc_rank": 4.0,
+          "top1": [
+            [
+              "(abstain)",
+              364
+            ],
+            [
+              "xmeas_30",
+              67
+            ],
+            [
+              "xmeas_7",
+              43
+            ],
+            [
+              "xmeas_24",
+              11
+            ],
+            [
+              "xmeas_20",
+              8
+            ]
+          ],
+          "metrics": {
+            "hard": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.272,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.728,
+              "abstained_right": 364,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "continuous": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.272,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.728,
+              "abstained_right": 364,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_source": {
+              "n": 500,
+              "top1": 0.022,
+              "top3": 0.078,
+              "strict3": 0.078,
+              "ap1": 0.022,
+              "ap3": 0.04766666666666666,
+              "topk": 0.154,
+              "shortlist_mean": 0.976,
+              "shortlist_mean_returned": 3.588235294117647,
+              "abstained": 0.728,
+              "abstained_right": 364,
+              "top1_right": 11,
+              "top3_right": 39,
+              "topk_right": 77
+            },
+            "scc_manipulated": {
+              "n": 500,
+              "top1": 0.022,
+              "top3": 0.078,
+              "strict3": 0.078,
+              "ap1": 0.022,
+              "ap3": 0.04766666666666666,
+              "topk": 0.16,
+              "shortlist_mean": 1.0,
+              "shortlist_mean_returned": 3.676470588235294,
+              "abstained": 0.728,
+              "abstained_right": 364,
+              "top1_right": 11,
+              "top3_right": 39,
+              "topk_right": 80
+            }
           },
-          "scc_source": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 0.0,
-            "shortlist_mean_returned": 0.0,
-            "abstained": 1.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
+          "description": "B composition, A/C ratio constant (stream 4)",
+          "sensor": "xmeas_24",
+          "arguable": true,
+          "scc_size": 38
+        },
+        "3": {
+          "runs": 500,
+          "label_anomalous": 0.0,
+          "label_rejected": 0.02,
+          "label_rejected_outside": 0.02,
+          "label_in_selected_scc": 0.0,
+          "shortlist_mean": 0.052,
+          "median_label_rank": 51.0,
+          "median_label_scc_rank": 2.0,
+          "top1": [
+            [
+              "(abstain)",
+              490
+            ],
+            [
+              "xmeas_7",
+              6
+            ],
+            [
+              "xmv_9",
+              2
+            ],
+            [
+              "xmeas_20",
+              1
+            ],
+            [
+              "xmeas_19",
+              1
+            ]
+          ],
+          "metrics": {
+            "hard": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.02,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.98,
+              "abstained_right": 490,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "continuous": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.02,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.98,
+              "abstained_right": 490,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_source": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.052,
+              "shortlist_mean_returned": 2.6,
+              "abstained": 0.98,
+              "abstained_right": 490,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_manipulated": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.052,
+              "shortlist_mean_returned": 2.6,
+              "abstained": 0.98,
+              "abstained_right": 490,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            }
           },
-          "scc_manipulated": {
-            "n": 500,
-            "top1": 0.0,
-            "top3": 0.0,
-            "strict3": 0.0,
-            "ap1": 0.0,
-            "ap3": 0.0,
-            "topk": 0.0,
-            "shortlist_mean": 0.0,
-            "shortlist_mean_returned": 0.0,
-            "abstained": 1.0,
-            "top1_right": 0,
-            "top3_right": 0,
-            "topk_right": 0
-          }
+          "description": "D feed temperature (stream 2)",
+          "sensor": "xmeas_2",
+          "arguable": true,
+          "scc_size": 2
+        },
+        "4": {
+          "runs": 500,
+          "label_anomalous": 0.0,
+          "label_rejected": 1.0,
+          "label_rejected_outside": 0.006,
+          "label_in_selected_scc": 0.99,
+          "shortlist_mean": 4.96,
+          "median_label_rank": 5.0,
+          "median_label_scc_rank": 4.0,
+          "top1": [
+            [
+              "xmv_10",
+              493
+            ],
+            [
+              "xmeas_26",
+              5
+            ],
+            [
+              "xmeas_18",
+              2
+            ]
+          ],
+          "metrics": {
+            "hard": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 1.0,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "continuous": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 1.0,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_source": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.1,
+              "strict3": 0.1,
+              "ap1": 0.0,
+              "ap3": 0.033333333333333326,
+              "topk": 0.99,
+              "shortlist_mean": 4.96,
+              "shortlist_mean_returned": 4.96,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 50,
+              "topk_right": 495
+            },
+            "scc_manipulated": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.1,
+              "strict3": 0.1,
+              "ap1": 0.0,
+              "ap3": 0.033333333333333326,
+              "topk": 0.99,
+              "shortlist_mean": 4.96,
+              "shortlist_mean_returned": 4.96,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 50,
+              "topk_right": 495
+            }
+          },
+          "description": "Reactor cooling water inlet temperature",
+          "sensor": "xmeas_21",
+          "arguable": true,
+          "scc_size": 38
+        },
+        "5": {
+          "runs": 500,
+          "label_anomalous": 0.62,
+          "label_rejected": 1.0,
+          "label_rejected_outside": 0.298,
+          "label_in_selected_scc": 0.984,
+          "shortlist_mean": 4.936,
+          "median_label_rank": 2.0,
+          "median_label_scc_rank": 2.0,
+          "top1": [
+            [
+              "xmeas_11",
+              348
+            ],
+            [
+              "xmeas_16",
+              66
+            ],
+            [
+              "xmeas_20",
+              63
+            ],
+            [
+              "xmeas_22",
+              9
+            ],
+            [
+              "xmeas_7",
+              8
+            ]
+          ],
+          "metrics": {
+            "hard": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 1.0,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "continuous": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 1.0,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_source": {
+              "n": 500,
+              "top1": 0.018,
+              "top3": 0.838,
+              "strict3": 0.838,
+              "ap1": 0.018,
+              "ap3": 0.39966666666666667,
+              "topk": 0.982,
+              "shortlist_mean": 4.936,
+              "shortlist_mean_returned": 4.936,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 9,
+              "top3_right": 419,
+              "topk_right": 491
+            },
+            "scc_manipulated": {
+              "n": 500,
+              "top1": 0.018,
+              "top3": 0.838,
+              "strict3": 0.838,
+              "ap1": 0.018,
+              "ap3": 0.39966666666666667,
+              "topk": 0.982,
+              "shortlist_mean": 4.936,
+              "shortlist_mean_returned": 4.936,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 9,
+              "top3_right": 419,
+              "topk_right": 491
+            }
+          },
+          "description": "Condenser cooling water inlet temperature",
+          "sensor": "xmeas_22",
+          "arguable": true,
+          "scc_size": 38
+        },
+        "6": {
+          "runs": 500,
+          "label_anomalous": 1.0,
+          "label_rejected": 1.0,
+          "label_rejected_outside": 0.098,
+          "label_in_selected_scc": 1.0,
+          "shortlist_mean": 5.0,
+          "median_label_rank": 2.0,
+          "median_label_scc_rank": 2.0,
+          "top1": [
+            [
+              "xmv_3",
+              374
+            ],
+            [
+              "xmeas_1",
+              67
+            ],
+            [
+              "xmeas_23",
+              59
+            ]
+          ],
+          "metrics": {
+            "hard": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 1.0,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "continuous": {
+              "n": 500,
+              "top1": 0.142,
+              "top3": 1.0,
+              "strict3": 1.0,
+              "ap1": 0.142,
+              "ap3": 0.5313333333333333,
+              "topk": 0.142,
+              "shortlist_mean": 1.0,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 71,
+              "top3_right": 500,
+              "topk_right": 71
+            },
+            "scc_source": {
+              "n": 500,
+              "top1": 0.134,
+              "top3": 1.0,
+              "strict3": 1.0,
+              "ap1": 0.134,
+              "ap3": 0.5313333333333333,
+              "topk": 1.0,
+              "shortlist_mean": 5.0,
+              "shortlist_mean_returned": 5.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 67,
+              "top3_right": 500,
+              "topk_right": 500
+            },
+            "scc_manipulated": {
+              "n": 500,
+              "top1": 0.134,
+              "top3": 1.0,
+              "strict3": 1.0,
+              "ap1": 0.134,
+              "ap3": 0.5313333333333333,
+              "topk": 1.0,
+              "shortlist_mean": 5.0,
+              "shortlist_mean_returned": 5.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 67,
+              "top3_right": 500,
+              "topk_right": 500
+            }
+          },
+          "description": "A feed loss (stream 1)",
+          "sensor": "xmeas_1",
+          "arguable": false,
+          "scc_size": 38
+        },
+        "7": {
+          "runs": 500,
+          "label_anomalous": 1.0,
+          "label_rejected": 1.0,
+          "label_rejected_outside": 1.0,
+          "label_in_selected_scc": 0.0,
+          "shortlist_mean": 1.0,
+          "median_label_rank": 3.0,
+          "median_label_scc_rank": 2.0,
+          "top1": [
+            [
+              "xmeas_7",
+              500
+            ]
+          ],
+          "metrics": {
+            "hard": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 1.0,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "continuous": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 1.0,
+              "strict3": 1.0,
+              "ap1": 0.0,
+              "ap3": 0.37366666666666665,
+              "topk": 0.0,
+              "shortlist_mean": 1.0,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 500,
+              "topk_right": 0
+            },
+            "scc_source": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 1.0,
+              "strict3": 1.0,
+              "ap1": 0.0,
+              "ap3": 0.37366666666666665,
+              "topk": 0.0,
+              "shortlist_mean": 1.0,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 500,
+              "topk_right": 0
+            },
+            "scc_manipulated": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 1.0,
+              "strict3": 1.0,
+              "ap1": 0.0,
+              "ap3": 0.37366666666666665,
+              "topk": 0.0,
+              "shortlist_mean": 1.0,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.0,
+              "abstained_right": 0,
+              "top1_right": 0,
+              "top3_right": 500,
+              "topk_right": 0
+            }
+          },
+          "description": "C header pressure loss, reduced stream 4 availability",
+          "sensor": "xmeas_4",
+          "arguable": true,
+          "scc_size": 38
+        },
+        "9": {
+          "runs": 500,
+          "label_anomalous": 0.0,
+          "label_rejected": 0.02,
+          "label_rejected_outside": 0.02,
+          "label_in_selected_scc": 0.0,
+          "shortlist_mean": 0.052,
+          "median_label_rank": 51.0,
+          "median_label_scc_rank": 2.0,
+          "top1": [
+            [
+              "(abstain)",
+              490
+            ],
+            [
+              "xmeas_7",
+              6
+            ],
+            [
+              "xmv_9",
+              2
+            ],
+            [
+              "xmeas_20",
+              1
+            ],
+            [
+              "xmeas_19",
+              1
+            ]
+          ],
+          "metrics": {
+            "hard": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.02,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.98,
+              "abstained_right": 490,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "continuous": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.02,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.98,
+              "abstained_right": 490,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_source": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.052,
+              "shortlist_mean_returned": 2.6,
+              "abstained": 0.98,
+              "abstained_right": 490,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_manipulated": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.052,
+              "shortlist_mean_returned": 2.6,
+              "abstained": 0.98,
+              "abstained_right": 490,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            }
+          },
+          "description": "D feed temperature, random variation (stream 2)",
+          "sensor": "xmeas_2",
+          "arguable": true,
+          "scc_size": 2
+        },
+        "10": {
+          "runs": 500,
+          "label_anomalous": 0.0,
+          "label_rejected": 0.054,
+          "label_rejected_outside": 0.006,
+          "label_in_selected_scc": 0.04,
+          "shortlist_mean": 0.214,
+          "median_label_rank": 29.0,
+          "median_label_scc_rank": 19.0,
+          "top1": [
+            [
+              "(abstain)",
+              473
+            ],
+            [
+              "xmeas_18",
+              15
+            ],
+            [
+              "xmeas_7",
+              6
+            ],
+            [
+              "xmeas_19",
+              2
+            ],
+            [
+              "xmv_9",
+              2
+            ]
+          ],
+          "metrics": {
+            "hard": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.054,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.946,
+              "abstained_right": 473,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "continuous": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.054,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.946,
+              "abstained_right": 473,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_source": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.214,
+              "shortlist_mean_returned": 3.962962962962963,
+              "abstained": 0.946,
+              "abstained_right": 473,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_manipulated": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.214,
+              "shortlist_mean_returned": 3.962962962962963,
+              "abstained": 0.946,
+              "abstained_right": 473,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            }
+          },
+          "description": "C feed temperature, random variation (stream 4)",
+          "sensor": "xmeas_4",
+          "arguable": true,
+          "scc_size": 38
+        },
+        "11": {
+          "runs": 500,
+          "label_anomalous": 0.0,
+          "label_rejected": 0.38,
+          "label_rejected_outside": 0.006,
+          "label_in_selected_scc": 0.344,
+          "shortlist_mean": 1.756,
+          "median_label_rank": 7.0,
+          "median_label_scc_rank": 5.0,
+          "top1": [
+            [
+              "(abstain)",
+              310
+            ],
+            [
+              "xmv_10",
+              171
+            ],
+            [
+              "xmeas_7",
+              12
+            ],
+            [
+              "xmeas_39",
+              4
+            ],
+            [
+              "xmeas_26",
+              2
+            ]
+          ],
+          "metrics": {
+            "hard": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.38,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.62,
+              "abstained_right": 310,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "continuous": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.38,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.62,
+              "abstained_right": 310,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_source": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.008,
+              "strict3": 0.008,
+              "ap1": 0.0,
+              "ap3": 0.0026666666666666666,
+              "topk": 0.236,
+              "shortlist_mean": 1.756,
+              "shortlist_mean_returned": 4.621052631578947,
+              "abstained": 0.62,
+              "abstained_right": 310,
+              "top1_right": 0,
+              "top3_right": 4,
+              "topk_right": 118
+            },
+            "scc_manipulated": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.008,
+              "strict3": 0.008,
+              "ap1": 0.0,
+              "ap3": 0.0026666666666666666,
+              "topk": 0.236,
+              "shortlist_mean": 1.756,
+              "shortlist_mean_returned": 4.621052631578947,
+              "abstained": 0.62,
+              "abstained_right": 310,
+              "top1_right": 0,
+              "top3_right": 4,
+              "topk_right": 118
+            }
+          },
+          "description": "Reactor cooling water inlet temperature, random variation",
+          "sensor": "xmeas_21",
+          "arguable": true,
+          "scc_size": 38
+        },
+        "12": {
+          "runs": 500,
+          "label_anomalous": 0.052,
+          "label_rejected": 0.368,
+          "label_rejected_outside": 0.046,
+          "label_in_selected_scc": 0.268,
+          "shortlist_mean": 1.44,
+          "median_label_rank": 3.0,
+          "median_label_scc_rank": 3.0,
+          "top1": [
+            [
+              "(abstain)",
+              316
+            ],
+            [
+              "xmeas_11",
+              109
+            ],
+            [
+              "xmeas_7",
+              46
+            ],
+            [
+              "xmeas_18",
+              11
+            ],
+            [
+              "xmeas_20",
+              6
+            ]
+          ],
+          "metrics": {
+            "hard": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.368,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.632,
+              "abstained_right": 316,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "continuous": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.002,
+              "strict3": 0.002,
+              "ap1": 0.0,
+              "ap3": 0.001,
+              "topk": 0.0,
+              "shortlist_mean": 0.368,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.632,
+              "abstained_right": 316,
+              "top1_right": 0,
+              "top3_right": 1,
+              "topk_right": 0
+            },
+            "scc_source": {
+              "n": 500,
+              "top1": 0.002,
+              "top3": 0.188,
+              "strict3": 0.188,
+              "ap1": 0.002,
+              "ap3": 0.086,
+              "topk": 0.238,
+              "shortlist_mean": 1.44,
+              "shortlist_mean_returned": 3.9130434782608696,
+              "abstained": 0.632,
+              "abstained_right": 316,
+              "top1_right": 1,
+              "top3_right": 94,
+              "topk_right": 119
+            },
+            "scc_manipulated": {
+              "n": 500,
+              "top1": 0.002,
+              "top3": 0.188,
+              "strict3": 0.188,
+              "ap1": 0.002,
+              "ap3": 0.086,
+              "topk": 0.238,
+              "shortlist_mean": 1.448,
+              "shortlist_mean_returned": 3.9347826086956523,
+              "abstained": 0.632,
+              "abstained_right": 316,
+              "top1_right": 1,
+              "top3_right": 94,
+              "topk_right": 119
+            }
+          },
+          "description": "Condenser cooling water inlet temperature, random variation",
+          "sensor": "xmeas_22",
+          "arguable": true,
+          "scc_size": 38
+        },
+        "14": {
+          "runs": 500,
+          "label_anomalous": 0.0,
+          "label_rejected": 0.02,
+          "label_rejected_outside": 0.006,
+          "label_in_selected_scc": 0.008,
+          "shortlist_mean": 0.052,
+          "median_label_rank": 34.0,
+          "median_label_scc_rank": 24.0,
+          "top1": [
+            [
+              "(abstain)",
+              490
+            ],
+            [
+              "xmeas_7",
+              6
+            ],
+            [
+              "xmv_9",
+              2
+            ],
+            [
+              "xmeas_20",
+              1
+            ],
+            [
+              "xmeas_19",
+              1
+            ]
+          ],
+          "metrics": {
+            "hard": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.02,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.98,
+              "abstained_right": 490,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "continuous": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.02,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.98,
+              "abstained_right": 490,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_source": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.002,
+              "shortlist_mean": 0.052,
+              "shortlist_mean_returned": 2.6,
+              "abstained": 0.98,
+              "abstained_right": 490,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 1
+            },
+            "scc_manipulated": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.002,
+              "shortlist_mean": 0.052,
+              "shortlist_mean_returned": 2.6,
+              "abstained": 0.98,
+              "abstained_right": 490,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 1
+            }
+          },
+          "description": "Reactor cooling water valve sticking",
+          "sensor": "xmv_10",
+          "arguable": true,
+          "scc_size": 38
+        },
+        "15": {
+          "runs": 500,
+          "label_anomalous": 0.0,
+          "label_rejected": 0.02,
+          "label_rejected_outside": 0.006,
+          "label_in_selected_scc": 0.008,
+          "shortlist_mean": 0.052,
+          "median_label_rank": 39.5,
+          "median_label_scc_rank": 29.0,
+          "top1": [
+            [
+              "(abstain)",
+              490
+            ],
+            [
+              "xmeas_7",
+              6
+            ],
+            [
+              "xmv_9",
+              2
+            ],
+            [
+              "xmeas_20",
+              1
+            ],
+            [
+              "xmeas_19",
+              1
+            ]
+          ],
+          "metrics": {
+            "hard": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.02,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.98,
+              "abstained_right": 490,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "continuous": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.02,
+              "shortlist_mean_returned": 1.0,
+              "abstained": 0.98,
+              "abstained_right": 490,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_source": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.052,
+              "shortlist_mean_returned": 2.6,
+              "abstained": 0.98,
+              "abstained_right": 490,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            },
+            "scc_manipulated": {
+              "n": 500,
+              "top1": 0.0,
+              "top3": 0.0,
+              "strict3": 0.0,
+              "ap1": 0.0,
+              "ap3": 0.0,
+              "topk": 0.0,
+              "shortlist_mean": 0.052,
+              "shortlist_mean_returned": 2.6,
+              "abstained": 0.98,
+              "abstained_right": 490,
+              "top1_right": 0,
+              "top3_right": 0,
+              "topk_right": 0
+            }
+          },
+          "description": "Condenser cooling water valve sticking",
+          "sensor": "xmv_11",
+          "arguable": true,
+          "scc_size": 38
         }
       }
     }

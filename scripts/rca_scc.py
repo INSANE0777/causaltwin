@@ -79,6 +79,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import real_rca as base  # noqa: E402
 
 MAX_K = 5
+# Pre-registered onset protocol (docs/rca-scc.md section 4): the fault is
+# injected at 0-based index 20, i.e. `sample` column 21; W = 20 samples = 1 h.
+ONSET_INDEX = 20
+ONSET_WINDOW = 20
 PUBLISHED_AP3 = {"coolant": 0.993, "hydraulic": 0.882, "probe": 0.627,
                  "pooled": 0.823}
 
@@ -179,6 +183,7 @@ def _with_topk(metric: dict, rows: list[dict]) -> dict:
         sum(returned) / len(returned) if returned else 0.0)
     metric["abstained"] = (sum(not row["shortlist"] for row in rows)
                            / len(rows) if rows else 0.0)
+    metric["abstained_right"] = sum(not row["shortlist"] for row in rows)
     metric["top1_right"] = sum(
         bool(row["pred"]) and row["pred"][0] in row["true"] for row in rows)
     metric["top3_right"] = sum(
@@ -371,15 +376,113 @@ def _tep_discovery(data_dir: Path, edges_path: Path | None) -> dict:
     return tep._discover(tep._normal_frame(data_dir))
 
 
+def _tep_evaluate(post, label: str, structure: dict, edges, mean, sd,
+                  methods) -> tuple[dict[str, list[dict]], dict]:
+    """Rank one protocol's post-window means; rows plus the per-fault entry."""
+    import tep_rca as tep
+
+    counts = {"runs": 0, "label_anomalous": 0, "label_rejected": 0,
+              "label_rejected_outside": 0, "label_in_selected_scc": 0,
+              "top1": {}, "k_sum": 0, "rank": [], "scc_rank": []}
+    local: dict[str, list[dict]] = {method: [] for method in methods}
+    for index in range(post.shape[0]):
+        scores = tep._score(post[index], mean, sd)
+        onset = {name: 0.0 for name in scores}
+        anomalous = {name for name, value in scores.items()
+                     if value >= tep.Z_MIN}
+        hard, _ = tep._graph_rank(
+            scores, structure["ancestors"], structure["descendants"])
+        continuous, _ = base._rank(scores, onset, edges, "source")
+        source = rank_scc(scores, onset, edges, "source", structure=structure)
+        manipulated = rank_scc(scores, onset, edges, "manipulated",
+                               structure=structure)
+        predictions = {"hard": hard, "continuous": continuous,
+                       "scc_source": source["ranked"],
+                       "scc_manipulated": manipulated["ranked"]}
+        shortlists = {"hard": hard[:1], "continuous": continuous[:1],
+                      "scc_source": source["shortlist"],
+                      "scc_manipulated": manipulated["shortlist"]}
+        for method in methods:
+            prediction = predictions[method]
+            local[method].append({
+                "run": index, "true": {label}, "pred": prediction[:3],
+                "shortlist": shortlists[method],
+                "ap1": base._apk({label}, prediction, 1),
+                "ap3": base._apk({label}, prediction, 3)})
+        counts["runs"] += 1
+        counts["label_anomalous"] += int(label in anomalous)
+        counts["label_rejected"] += int(
+            bool(structure["ancestors"][label] & anomalous))
+        counts["label_rejected_outside"] += int(any(
+            structure["comp"][ancestor] != structure["comp"][label]
+            for ancestor in structure["ancestors"][label] & anomalous))
+        counts["label_in_selected_scc"] += int(
+            structure["comp"][label] == source["scc"])
+        counts["k_sum"] += source["k"]
+        if source["ranked"]:
+            counts["rank"].append(source["ranked"].index(label) + 1)
+            members = [name for name in source["ranked"]
+                       if structure["comp"][name] == structure["comp"][label]]
+            counts["scc_rank"].append(members.index(label) + 1)
+        top = source["top1"] or "(abstain)"
+        counts["top1"][top] = counts["top1"].get(top, 0) + 1
+    entry = {
+        "runs": counts["runs"],
+        "label_anomalous": counts["label_anomalous"] / counts["runs"],
+        "label_rejected": counts["label_rejected"] / counts["runs"],
+        "label_rejected_outside": (counts["label_rejected_outside"]
+                                   / counts["runs"]),
+        "label_in_selected_scc": (counts["label_in_selected_scc"]
+                                  / counts["runs"]),
+        "shortlist_mean": counts["k_sum"] / counts["runs"],
+        "median_label_rank": (float(np.median(counts["rank"]))
+                              if counts["rank"] else None),
+        "median_label_scc_rank": (float(np.median(counts["scc_rank"]))
+                                  if counts["scc_rank"] else None),
+        "top1": sorted(counts["top1"].items(),
+                       key=lambda item: -item[1])[:5],
+        "metrics": {method: _with_topk(base._metric(local[method]),
+                                       local[method])
+                    for method in methods},
+    }
+    return local, entry
+
+
+def _tep_summary(rows: dict[str, list[dict]], faults: dict[int, dict],
+                 methods, families: dict[str, list[int]]) -> dict:
+    """Pooled, family and per-fault records for one protocol."""
+    pooled = {method: _with_topk(base._metric(rows[method]), rows[method])
+              for method in methods}
+    family_metrics = {
+        name: {method: _weighted(faults, members, method)
+               for method in methods}
+        for name, members in families.items()}
+    return {"pooled": pooled, "families": family_metrics,
+            "per_fault": faults}
+
+
 def run_tep(data_dir: Path, edges_path: Path | None = None,
             max_runs: int = 500) -> dict:
-    """TEP attribution before and after the SCC change, 13 faults x 500 runs."""
+    """TEP at the pre-registered onset window and the previous late window.
+
+    Onset is 0-based index 20 (``sample`` 21), W = 20 samples; the reference is
+    the six fault-free runs at the same ``[20, 40)`` indices. The late window is
+    the previous protocol, unchanged. Both share the graph, gate and SCC rule.
+    """
     import tep_rca as tep
 
     tep._self_check()
     normal = tep._normal_frame(data_dir)
-    mean = normal.to_numpy(float).mean(axis=0)
-    sd = normal.to_numpy(float).std(axis=0, ddof=0)
+    values = normal.to_numpy(float)
+    late_mean = values.mean(axis=0)
+    late_sd = values.std(axis=0, ddof=0)
+    # Pre-registered onset reference: the six fault-free runs at the same
+    # 0-based indices as the post window, pooled per channel.
+    runs = values.reshape(tep.NORMAL_RUNS, -1, len(tep.VARS))
+    reference = runs[:, ONSET_INDEX:ONSET_INDEX + ONSET_WINDOW, :]
+    flat = reference.reshape(-1, len(tep.VARS))
+    onset_mean = flat.mean(axis=0)
+    onset_sd = flat.std(axis=0, ddof=0)
     discovery = _tep_discovery(data_dir, edges_path)
     edges = [(edge["src"], edge["dst"]) for edge in discovery["edges"]]
     structure = scc_structure(edges, tep.VARS)
@@ -389,106 +492,63 @@ def run_tep(data_dir: Path, edges_path: Path | None = None,
                        tep.DATA_FILES["faulty_training"][2])
 
     methods = ("hard", "continuous", "scc_source", "scc_manipulated")
-    rows: dict[str, list[dict]] = {method: [] for method in methods}
-    faults: dict[int, dict] = {}
-    for fault in tep.FAULTS:
-        arrays = tep._fault_arrays(faulty, fault)[:max_runs]
-        post = arrays[:, -tep.WINDOW:, :].mean(axis=1)
-        label = labels[fault]
-        counts = {"runs": 0, "label_anomalous": 0, "label_rejected": 0,
-                  "label_rejected_outside": 0, "label_in_selected_scc": 0,
-                  "top1": {}, "k_sum": 0, "rank": [], "scc_rank": []}
-        local: dict[str, list[dict]] = {method: [] for method in methods}
-        for index in range(post.shape[0]):
-            scores = tep._score(post[index], mean, sd)
-            onset = {name: 0.0 for name in scores}
-            anomalous = {name for name, value in scores.items()
-                         if value >= tep.Z_MIN}
-            hard, _ = tep._graph_rank(
-                scores, structure["ancestors"], structure["descendants"])
-            continuous, _ = base._rank(scores, onset, edges, "source")
-            source = rank_scc(scores, onset, edges, "source",
-                              structure=structure)
-            manipulated = rank_scc(scores, onset, edges, "manipulated",
-                                   structure=structure)
-            predictions = {"hard": hard, "continuous": continuous,
-                           "scc_source": source["ranked"],
-                           "scc_manipulated": manipulated["ranked"]}
-            shortlists = {"hard": hard[:1], "continuous": continuous[:1],
-                          "scc_source": source["shortlist"],
-                          "scc_manipulated": manipulated["shortlist"]}
-            for method in methods:
-                prediction = predictions[method]
-                local[method].append({
-                    "run": index, "true": {label}, "pred": prediction[:3],
-                    "shortlist": shortlists[method],
-                    "ap1": base._apk({label}, prediction, 1),
-                    "ap3": base._apk({label}, prediction, 3)})
-            counts["runs"] += 1
-            counts["label_anomalous"] += int(label in anomalous)
-            counts["label_rejected"] += int(
-                bool(structure["ancestors"][label] & anomalous))
-            counts["label_rejected_outside"] += int(any(
-                structure["comp"][ancestor] != structure["comp"][label]
-                for ancestor in structure["ancestors"][label] & anomalous))
-            counts["label_in_selected_scc"] += int(
-                structure["comp"][label] == source["scc"])
-            counts["k_sum"] += source["k"]
-            if source["ranked"]:
-                counts["rank"].append(source["ranked"].index(label) + 1)
-                members = [name for name in source["ranked"]
-                           if structure["comp"][name]
-                           == structure["comp"][label]]
-                counts["scc_rank"].append(members.index(label) + 1)
-            top = source["top1"] or "(abstain)"
-            counts["top1"][top] = counts["top1"].get(top, 0) + 1
-        for method in methods:
-            rows[method].extend(local[method])
-        faults[fault] = {
-            "description": tep.FAULTS[fault][0], "sensor": label,
-            "arguable": tep.FAULTS[fault][2], "runs": counts["runs"],
-            "label_anomalous": counts["label_anomalous"] / counts["runs"],
-            "label_rejected": counts["label_rejected"] / counts["runs"],
-            "label_rejected_outside": (counts["label_rejected_outside"]
-                                       / counts["runs"]),
-            "label_in_selected_scc": (counts["label_in_selected_scc"]
-                                      / counts["runs"]),
-            "shortlist_mean": counts["k_sum"] / counts["runs"],
-            "scc_size": structure["sizes"][structure["comp"][label]],
-            "median_label_rank": (float(np.median(counts["rank"]))
-                                 if counts["rank"] else None),
-            "median_label_scc_rank": (float(np.median(counts["scc_rank"]))
-                                      if counts["scc_rank"] else None),
-            "top1": sorted(counts["top1"].items(),
-                           key=lambda item: -item[1])[:5],
-            "metrics": {method: _with_topk(base._metric(local[method]),
-                                           local[method])
-                        for method in methods},
-        }
-    pooled = {method: _with_topk(base._metric(rows[method]), rows[method])
-              for method in methods}
     families = {
         "step": [fault for fault in tep.FAULTS if fault in (1, 2, 3, 4, 5, 6, 7)],
         "random": [fault for fault in tep.FAULTS if fault in (9, 10, 11, 12)],
         "sticking": [fault for fault in tep.FAULTS if fault in (14, 15)],
     }
-    family_metrics = {
-        name: {method: _weighted(faults, members, method)
-               for method in methods}
-        for name, members in families.items()}
-    return {
+    protocols = {
+        name: {"rows": {method: [] for method in methods}, "faults": {}}
+        for name in ("late", "onset")}
+    for fault in tep.FAULTS:
+        arrays = tep._fault_arrays(faulty, fault)[:max_runs]
+        label = labels[fault]
+        meta = {"description": tep.FAULTS[fault][0], "sensor": label,
+                "arguable": tep.FAULTS[fault][2],
+                "scc_size": structure["sizes"][structure["comp"][label]]}
+        windows = (
+            ("late", arrays[:, -tep.WINDOW:, :].mean(axis=1),
+             late_mean, late_sd),
+            ("onset", arrays[:, ONSET_INDEX:ONSET_INDEX + ONSET_WINDOW,
+                             :].mean(axis=1), onset_mean, onset_sd),
+        )
+        for protocol, post, mean, sd in windows:
+            local, entry = _tep_evaluate(
+                post, label, structure, edges, mean, sd, methods)
+            entry.update(meta)
+            protocols[protocol]["faults"][fault] = entry
+            for method in methods:
+                protocols[protocol]["rows"][method].extend(local[method])
+
+    result = {
         "data": {"dir": _path_label(data_dir), "normal_runs": tep.NORMAL_RUNS,
-                 "T": len(normal), "window_samples": tep.WINDOW,
-                 "z_min": tep.Z_MIN, "max_runs": max_runs},
+                 "T": len(normal), "z_min": tep.Z_MIN, "max_runs": max_runs},
+        "protocol": {
+            "onset": {
+                "index0": ONSET_INDEX,
+                "sample_column": ONSET_INDEX + 1,
+                "window": ONSET_WINDOW,
+                "post": f"[{ONSET_INDEX}, {ONSET_INDEX + ONSET_WINDOW})",
+                "reference": "six fault-free runs, same 0-based indices "
+                             f"[{ONSET_INDEX}, {ONSET_INDEX + ONSET_WINDOW})",
+            },
+            "late": {
+                "window": tep.WINDOW,
+                "post": "last 60 samples (sample 441..500)",
+                "reference": "3000-sample fault-free mean/sd",
+            },
+        },
         "discovery": {"n_edges": discovery["n_edges"],
                       "elapsed_s": discovery.get("elapsed_s"),
                       "cached": discovery.get("cached"),
                       "variables": discovery.get("variables")},
         "scc": _scc_report(structure, labels),
-        "pooled": pooled,
-        "families": family_metrics,
-        "per_fault": faults,
     }
+    for protocol in ("late", "onset"):
+        result[protocol] = _tep_summary(
+            protocols[protocol]["rows"], protocols[protocol]["faults"],
+            methods, families)
+    return result
 
 
 def _weighted(faults: dict, members: list[int], method: str) -> dict:
@@ -499,7 +559,7 @@ def _weighted(faults: dict, members: list[int], method: str) -> dict:
                 "shortlist_mean_returned", "abstained"):
         out[key] = sum(faults[fault]["metrics"][method][key]
                        * faults[fault]["runs"] for fault in members) / total
-    for key in ("top1_right", "top3_right", "topk_right"):
+    for key in ("top1_right", "top3_right", "topk_right", "abstained_right"):
         out[key] = sum(faults[fault]["metrics"][method][key]
                        for fault in members)
     out["n"] = total
@@ -579,10 +639,14 @@ def run_synthetic(seeds: int = 20) -> dict:
 
 
 def print_tep(result: dict) -> None:
-    print(f"\nTEP | 13 faults x {result['data']['max_runs']} runs | "
-          f"z >= {result['data']['z_min']:.1f} | "
-          f"last {result['data']['window_samples']} samples")
-    scc = result["scc"]
+    data, scc = result["data"], result["scc"]
+    print(f"\nTEP | 13 faults x {data['max_runs']} runs | "
+          f"z >= {data['z_min']:.1f}")
+    print(f"protocols: late {result['protocol']['late']['window']} samples "
+          f"({result['protocol']['late']['post']}); onset "
+          f"{result['protocol']['onset']['window']} samples "
+          f"({result['protocol']['onset']['post']}, sample column "
+          f"{result['protocol']['onset']['sample_column']})")
     print(f"graph: {scc['n_nodes']} nodes, {scc['n_edges']} edges, "
           f"{scc['n_components']} SCCs "
           f"({scc['singletons']} singleton, "
@@ -592,39 +656,45 @@ def print_tep(result: dict) -> None:
     print("  sources: " + ", ".join(
         f"{entry['node']} ({entry['descendants']} descendants)"
         for entry in scc["sources"]))
-    print(f"\n{'fault':6s} {'sensor':9s} {'SCC':>4s} {'label z':>7s} "
-          f"{'rej all':>7s} {'rej out':>7s} {'top1':>6s} {'top3':>6s} "
-          f"{'topk':>6s} {'k':>4s}")
-    print("-" * 76)
-    for fault, entry in result["per_fault"].items():
-        metric = entry["metrics"]["scc_source"]
-        print(f"IDV{fault:<3d} {entry['sensor']:9s} {entry['scc_size']:4d} "
-              f"{entry['label_anomalous']:7.2f} {entry['label_rejected']:7.2f} "
-              f"{entry['label_rejected_outside']:7.2f} "
-              f"{metric['top1']:6.3f} {metric['top3']:6.3f} "
-              f"{metric['topk']:6.3f} {entry['shortlist_mean']:4.1f}")
-    print("-" * 76)
-    print(f"\n{'method':26s} {'top1':>6s} {'top3':>6s} {'topk':>6s} "
-          f"{'MAP@1':>6s} {'MAP@3':>6s} {'k':>4s} {'abstain':>7s}")
+    print(f"\nSCC source, per fault: late | onset (counts out of 500)")
+    print(f"{'fault':6s} {'sensor':9s} {'SCC':>4s} | {'z':>5s} {'t1':>4s} "
+          f"{'t3':>4s} {'tk':>4s} | {'z':>5s} {'t1':>4s} {'t3':>4s} {'tk':>4s}")
+    print("-" * 74)
+    for fault, late in result["late"]["per_fault"].items():
+        onset = result["onset"]["per_fault"][fault]
+        lm = late["metrics"]["scc_source"]
+        om = onset["metrics"]["scc_source"]
+        print(f"IDV{fault:<3d} {late['sensor']:9s} {late['scc_size']:4d} | "
+              f"{late['label_anomalous']:5.2f} {lm['top1_right']:4d} "
+              f"{lm['top3_right']:4d} {lm['topk_right']:4d} | "
+              f"{onset['label_anomalous']:5.2f} {om['top1_right']:4d} "
+              f"{om['top3_right']:4d} {om['topk_right']:4d}")
+    print("-" * 74)
+    print(f"{'protocol':7s} {'method':26s} {'top1':>6s} {'top3':>6s} "
+          f"{'topk':>6s} {'MAP@1':>6s} {'MAP@3':>6s} {'abstain':>7s}")
     labels = {"hard": "hard ancestor rule",
               "continuous": "continuous (all ancestors)",
               "scc_source": "SCC source",
               "scc_manipulated": "SCC manipulated"}
-    for method, label in labels.items():
-        metric = result["pooled"][method]
-        print(f"{label:26s} {metric['top1']:6.3f} {metric['top3']:6.3f} "
-              f"{metric['topk']:6.3f} {metric['ap1']:6.3f} "
-              f"{metric['ap3']:6.3f} {metric['shortlist_mean_returned']:4.1f} "
-              f"{metric['abstained']:7.3f}")
-    print("hits (top1/top3/topk): " + "; ".join(
-        f"{method} {metric['top1_right']}/{metric['top3_right']}/"
-        f"{metric['topk_right']}"
-        for method, metric in result["pooled"].items()))
-    print("\nfamilies (SCC source top1/top3/topk)")
-    for name, entry in result["families"].items():
-        metric = entry["scc_source"]
-        print(f"  {name:9s} n={metric['n']:4d}  {metric['top1']:.3f}/"
-              f"{metric['top3']:.3f}/{metric['topk']:.3f}")
+    for protocol in ("late", "onset"):
+        for method, label in labels.items():
+            metric = result[protocol]["pooled"][method]
+            print(f"{protocol:7s} {label:26s} {metric['top1']:6.3f} "
+                  f"{metric['top3']:6.3f} {metric['topk']:6.3f} "
+                  f"{metric['ap1']:6.3f} {metric['ap3']:6.3f} "
+                  f"{metric['abstained']:7.3f}")
+    print("\nfamilies, SCC source (top1/top3/topk counts)")
+    for name in ("step", "random", "sticking"):
+        late = result["late"]["families"][name]["scc_source"]
+        onset = result["onset"]["families"][name]["scc_source"]
+        print(f"  {name:9s} n={late['n']:4d}  late "
+              f"{late['top1_right']}/{late['top3_right']}/{late['topk_right']}"
+              f"  onset {onset['top1_right']}/{onset['top3_right']}/"
+              f"{onset['topk_right']}")
+    late = result["late"]["pooled"]["scc_source"]
+    onset = result["onset"]["pooled"]["scc_source"]
+    print(f"\nSCC source top-1: late {late['top1_right']}/{late['n']}, "
+          f"onset {onset['top1_right']}/{onset['n']}")
 
 
 def print_causrca(result: dict) -> None:
