@@ -29,6 +29,15 @@ is used by the shipped call sites, so `run(rows)` is unchanged. On the plant
 no channel has fewer than three distinct values, so the type-aware branch never
 fires; the assertion in `scripts/heterogeneous_ingestion.py` checks that the
 graph is identical with and without it.
+
+False-discovery control is also optional and off by default:
+`run(..., fdr_method='fdr_bh')` asks tigramite for the Benjamini-Hochberg
+adjusted MCI p-matrix and then drops every claim whose q-value exceeds
+`PC_ALPHA`. The second step is required: `run_pcmciplus` corrects the reported
+p-matrix *after* its skeleton graph has been built, so the graph it returns is
+identical to the uncorrected one (measured in `scripts/discovery_fdr.py`).
+Plain `run_pcmci` corrects before thresholding and would not need this.
+`fdr_method=None` keeps `run(rows)` bit-identical.
 """
 
 from __future__ import annotations
@@ -231,13 +240,17 @@ def _with_event_channels(rows: list[dict[str, float]], events: list[dict],
     return out, names
 
 
-def _extract(graph: np.ndarray, values: np.ndarray, names: list[str]) -> GraphResult:
+def _extract(graph: np.ndarray, values: np.ndarray, names: list[str],
+             q_matrix: np.ndarray | None = None,
+             alpha: float | None = None) -> GraphResult:
     """Read a tigramite graph into directed, skeleton and indeterminate links.
 
     graph[i, j, tau] links i at t-tau to j at t. At tau == 0 the reverse cell
     holds the mirror of a contemporaneous link ('<--' mirrors '-->', '<-o'
     mirrors 'o->', and o-o/x-x/<-> are symmetric), so only one orientation is
     kept. `strength` is |val_matrix| for every admitted link, directed or not.
+    When `q_matrix` is given, a claim whose adjusted p-value exceeds `alpha`
+    is dropped; this is the BH gate PCMCI+ itself does not apply to its graph.
     """
     directed: set[tuple[str, str, int]] = set()
     skeleton: set[tuple[str, str, int]] = set()
@@ -258,6 +271,8 @@ def _extract(graph: np.ndarray, values: np.ndarray, names: list[str]) -> GraphRe
                     raise ValueError(
                         f"unhandled mark {link!r} at ({i},{j},{tau})")
                 else:
+                    continue
+                if q_matrix is not None and q_matrix[i, j, tau] > alpha:
                     continue
                 if kind == "directed":
                     edge = (names[i], names[j], tau)
@@ -290,9 +305,12 @@ def _extract(graph: np.ndarray, values: np.ndarray, names: list[str]) -> GraphRe
 
 def run(rows: list[dict[str, float]], method: str = "pcmci",
         variables: list[str] | None = None, events: list[dict] | None = None,
-        t0: int = 1, type_aware: bool = False) -> GraphResult:
+        t0: int = 1, type_aware: bool = False,
+        fdr_method: str | None = None) -> GraphResult:
     if method not in ("lpcmci", "pcmci"):
         raise ValueError(f"unknown method {method!r}; use 'lpcmci' or 'pcmci'")
+    if fdr_method and method != "pcmci":
+        raise ValueError("fdr_method is only wired for PCMCI+")
     if events is not None:
         rows, added = _with_event_channels(rows, events, t0)
         if variables is not None and added:
@@ -301,13 +319,16 @@ def run(rows: list[dict[str, float]], method: str = "pcmci",
     names, data = _series(rows, variables)
     frame = DataFrame(data)
     test = TypeAwareParCorr() if type_aware else ParCorr()
+    fdr = fdr_method or "none"
     if method == "pcmci":
         res = PCMCI(frame, cond_ind_test=test, verbosity=0).run_pcmciplus(
-            tau_min=0, tau_max=TAU_MAX, pc_alpha=PC_ALPHA)
+            tau_min=0, tau_max=TAU_MAX, pc_alpha=PC_ALPHA, fdr_method=fdr)
     else:
         res = LPCMCI(frame, cond_ind_test=test, verbosity=0).run_lpcmci(
             tau_min=0, tau_max=TAU_MAX, pc_alpha=PC_ALPHA)
-    return _extract(res["graph"], res["val_matrix"], names)
+    return _extract(res["graph"], res["val_matrix"], names,
+                    q_matrix=res["p_matrix"] if fdr != "none" else None,
+                    alpha=PC_ALPHA)
 
 
 def score(found: GraphResult, truth, unobservable=None,
