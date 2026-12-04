@@ -436,10 +436,9 @@ def test_api_does_not_import_sim_outside_apply():
 def test_recommend_payload_has_no_confidence(client):
     rec = client.post("/recommend", json={}).json()
     assert "confidence" not in rec
-    assert "model confidence" not in (ROOT / "app" / "static" / "index.html").read_text(
-        encoding="utf-8")
-    assert "rec.confidence" not in (ROOT / "app" / "static" / "index.html").read_text(
-        encoding="utf-8")
+    page = (ROOT / "design" / "causaltwin" / "index.html").read_text(encoding="utf-8")
+    assert "rec.confidence" not in page
+    assert "model confidence" not in page.lower()
 
 
 def test_startup_reports_certification_timings(client):

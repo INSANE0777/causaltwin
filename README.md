@@ -12,10 +12,10 @@ A causal digital twin that finds the cheapest change which stops a machine faili
 uv run uvicorn app.api:app --port 8010
 ```
 
-Two routes, one API:
+One page, one API. `/` and `/twin` serve the same file:
 
-- `/` — the working console: graph, what-if, recommendation and the two-clone `Apply` result, every figure served by `/state`, `/recommend` and `/apply`.
-- `/twin` — the designed presentation of the same evidence on the same endpoints; its live deck follows the API, but its static comparison copy still reads the earlier 11.3% forecast.
+- The page shows the causal graph, the what-if input, the recommendation and the two-clone `Apply` result; every figure is served by `/state`, `/recommend`, `/whatif` or `/apply`.
+- The static text in the file is only the `SNAPSHOT` fallback for `file://` and a dead API, and it carries the same numbers.
 
 ---
 
@@ -116,7 +116,7 @@ Protocol, label handling and the full confusion: `docs/real-rca.md`.
 - **The countdown is a model forecast, not an oracle read:** median 4:23 against a true 3:15, and 11 of 50 runs never cross within 10 minutes. The UI labels it "not an oracle read".
 - **LPCMCI is marked experimental** in tigramite's own documentation. It is used only as the latent-confounder contrast; PCMCI+ is primary.
 - **The confounder is white noise by construction.** A persistent latent puts a directed lagged proxy into the observed projection that no latent-aware method can distinguish from a cause, so the confounding demo holds for a memoryless latent only.
-- **One plant, one failure mode, two routes (`/` and `/twin`) over the same cache.** No multi-plant, no persistence, no auth.
+- **One plant, one failure mode, one page (`/` and `/twin`).** No multi-plant, no persistence, no auth.
 - **The closed loop is synthetic.** The causRCA transfer test is reported above and in `docs/tier2-causrca.md`; it does not reproduce the synthetic graph-recovery numbers.
 
 ## Reproduce

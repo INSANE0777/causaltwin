@@ -1,12 +1,10 @@
 # CausalTwin — demo runbook
 
-Two routes serve one API. This runbook uses `/twin` for the video and `/` as the working console.
+One page, one API. `/` and `/twin` serve the same file; use `/` for the video.
 
 ## Which screen to open
 
-Use `/twin` for the video: it is the designed page, it prints the sub-0.1% baseline as `0.0060%` instead of rounding it to `0.0%`, and it is the only route with the `LIVE` / `STALE` / `SNAPSHOT` chip. `/` is the working console and the place to check the raw API; it fits on one screen but has no snapshot state and rounds any risk below 0.1% to `0.0%`.
-
-**Do not frame these `/twin` panels.** They still carry the earlier 11.3% forecast: the `The action — and the proof` comparison, the `What the plant did` prose, the `Model · 11.3%` rulebook label, and the `Claimed` column of the table. The live hero and recommendation read 10.1%; keep the camera on the hero, the graph, `What the twin hands back`, and the Apply line.
+Open `/` (or `/twin`, they are identical). The page prints the sub-0.1% baseline as `0.0060%` instead of rounding it to `0.0%`, and carries the `LIVE` / `STALE` / `SNAPSHOT` chip. Every number on it comes from `/state`, `/recommend`, `/whatif` or `/apply`; the static text is only the `SNAPSHOT` fallback, and it now matches the live values.
 
 ## Pre-flight
 
@@ -18,7 +16,7 @@ Use `/twin` for the video: it is the designed page, it prints the sub-0.1% basel
 | cache hit | 1.59 s to load; 2.3 s from process start to first `/state` on a warm disk |
 | cold build | 13.72 s end-to-end (11.3 s warm thread), measured on this machine |
 | rebuild | `uv run python -m app.precompute`; any source change invalidates the fingerprint |
-| browser | 1280×720, zoom 100%, no devtools; open `http://127.0.0.1:8010/twin` |
+| browser | 1280×720, zoom 100%, no devtools; open `http://127.0.0.1:8010/` |
 
 Wait for the chip to read `LIVE`, not `SETTLING`. On a cold cache the server answers `/state` and `/graph` immediately, `/recommend` returns `WARMING`, and the page retries every 2 s until the warm thread finishes. Do not delete the cache before the demo; deleting it only buys a 13.7 s rebuild.
 
@@ -39,7 +37,7 @@ Muted-safe: the on-screen text carries the claim. No logo, no intro animation, h
 
 | Time | Shot | On-screen text (quote exactly) |
 |---|---|---|
-| 0–5 s | `/twin` hero at t = 300. | "26.2% risk now. 10.1% after a ₹10 valve move. 2.01% under 30%." |
+| 0–5 s | the hero at t = 300. | "26.2% risk now. 10.1% after a ₹10 valve move. 2.01% under 30%." |
 | 5–15 s | Scroll to the graph; chip reads `LIVE`. | "16 edges, 1 confounded pair, 12 variables" |
 | 15–24 s | Point at the dashed pair and the scores line. | "precision 1.000 recall 1.000 SHD 0 directed, 3 all" |
 | 24–36 s | `What the twin hands back`: move, cost, ceiling, certificate. | "The move 55 → 65" · "The cost ₹10" · "p_upper 2.010%" |
@@ -53,7 +51,7 @@ The last card is the README's own line; do not substitute a slogan. If the cut f
 
 ## 60-second live script
 
-**Pre-flight.** Start the server, open `/twin`, wait for `LIVE`. Leave the browser at 1280×720, zoom 100%, no devtools. Do not reload during the demo.
+**Pre-flight.** Start the server, open `/`, wait for `LIVE`. Leave the browser at 1280×720, zoom 100%, no devtools. Do not reload during the demo.
 
 | Time | Stage direction | Exact words |
 |---|---|---|
@@ -69,7 +67,7 @@ The last card is the README's own line; do not substitute a slogan. If the cut f
 
 ### Failure beats (15 s, rehearse once)
 
-1. Stop the server with Ctrl-C. On `/twin`, press `Apply the change` once. The request fails, the chip flips to `STALE`, and every number stays on screen.
+1. Stop the server with Ctrl-C. Press `Apply the change` once. The request fails, the chip flips to `STALE`, and every number stays on screen.
    Say: "The twin stopped answering. The page keeps the last figures and says STALE."
 2. Open `file:///C:/SNH/design/causaltwin/index.html`. The chip flips to `SNAPSHOT`; the graph is the baked snapshot.
    Say: "Opened from disk, it says SNAPSHOT and draws the saved graph."
@@ -92,7 +90,7 @@ The path is exercised at τ = 0.001 by `tests/test_optimize.py::test_abstains_wh
 | Technical implementation | 25% | `core/optimize.py`, `app/precompute.py`, `tests/` | 134 tests pass; 16/16 served edges; 15/20 seeds clear the 0.80 gate |
 | Innovation & originality | 20% | `docs/proposer-quality.md` | 470 points; Spearman 0.91; 0/184 false certificates; the certificate itself is prior art |
 | Problem solving & impact | 20% | `POST /apply`; `docs/certification.md` | 10.2% realised vs 0.0060% baseline at 4.5× cost; `p_upper` 2.01% (2/311) |
-| User experience | 15% | `/twin`, `/`, `app/static/index.html` | one Apply returns both outcomes in place; what-if CPU under 200 ms (test) |
+| User experience | 15% | `/` and `/twin` (same page) | one Apply returns both outcomes in place; what-if CPU under 200 ms (test) |
 | Scalability & feasibility | 10% | `app/precompute.py` | cache hit ~2 s, cold 13.7 s; PCMCI+ 0.9 s / LPCMCI 4.2 s at T=4000; one plant, 12 variables |
 | Presentation & demo | 10% | `README.md`, this file, `design/causaltwin/index.html` | first-screen claim, storyboard, live Apply line |
 

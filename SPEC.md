@@ -114,7 +114,7 @@ core/discover.py    LPCMCI (PAG) + PCMCI+ baseline; sliding window; SHD scoring
 core/model.py       LEARNED structural model: fit on recovered parents, roll forward, ensemble
 core/optimize.py    model screen on the learned model; twin certificate (CP + Holm); abstention; naive baseline
 app/api.py          /state /graph /whatif /recommend /apply
-app/static/index.html
+design/causaltwin/index.html
 ```
 
 Data flow: `plant` → trace → `discover` → graph → `model` → `optimize` → recommendation →

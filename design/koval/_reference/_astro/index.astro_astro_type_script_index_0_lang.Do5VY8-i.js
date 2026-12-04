@@ -1,2 +1,0 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["_astro/thing-print.BY7-NeMg.js","_astro/lattice.C0YKug-9.js"])))=>i.map(i=>d[i]);
-import{t as e}from"./lattice.C0YKug-9.js";var t=()=>{e(()=>import(`./thing-print.BY7-NeMg.js`).then(e=>e.i),__vite__mapDeps([0,1])).catch(()=>{})},n=()=>{let e=window.requestIdleCallback;e?e(t,{timeout:500}):setTimeout(t,200)};document.readyState===`complete`?n():addEventListener(`load`,n,{once:!0});
