@@ -478,5 +478,5 @@ re-run discovery.
   modified; imported and reused.
 
 Commits: `d94b2d6` (SCC rule and late measurements), `c665a72` (onset
-pre-registration; the protocol was committed before the onset numbers), and the
-results commit that contains this report and the regenerated JSON.
+pre-registration; committed before the onset numbers), `cc04623` (onset results
+and this report).
