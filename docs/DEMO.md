@@ -73,7 +73,7 @@ The last card is the README's own line; do not substitute a slogan. If the cut f
    Say: "Opened from disk, it says SNAPSHOT and draws the saved graph."
 3. Restart the server and reload. The chip returns to `LIVE`.
 
-On `/`, the equivalent failure state is the masthead line `stale · last good <time>`; `/` has no `SNAPSHOT` state.
+On `/`, the equivalent failure state is the same `STALE` chip; `/` and `/twin` serve the same page.
 
 ## Optional abstention beat
 
