@@ -10,3 +10,6 @@ cache/
 .DS_Store
 data/causrca/
 data/tep/
+
+# Raw screen recordings stay local; the submission uploads the video directly.
+assets/*.mp4
