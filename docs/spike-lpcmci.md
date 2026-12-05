@@ -1,4 +1,9 @@
-# Spike — LPCMCI feasibility
+# Spike - LPCMCI feasibility
+
+**Record of 1-2 Dec 2026.** The numbers below are what was measured then and are
+kept as an audit trail; where they disagree with `README.md`, the README is
+current. The 8.5% and p95 17.9% figures in the later sections predate the model
+fix that made AC-7 pass - the shipped values are 10.1% predicted and 16.6% p95.
 
 **Date:** 1 Dec 2026 · **Machine:** Windows, CPython 3.12.16, uv venv
 **Script:** `scripts/spike_discover.py` (throwaway)

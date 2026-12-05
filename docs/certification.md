@@ -2,11 +2,12 @@
 
 Status: **done**. The displayed certificate is now a finite-sample upper bound
 on `P(L > tau)` measured by rolling the twin, not a statement about the fitted
-ensemble. `confidence` is gone from the payload and the UI. 131 tests pass
-(`pytest tests/ -q` on the tracked suite); the audit is
+ensemble. `confidence` is gone from the payload and the UI. 131 tests passed at
+the commit that produced this audit (the suite is now larger; run
+`pytest tests/ -q` for the current count); the audit is
 `docs/certification.json`.
 
-Files changed: `core/optimize.py`, `app/api.py`, `app/static/index.html`,
+Files changed at the time: `core/optimize.py`, `app/api.py`, `app/static/index.html` (since replaced by `design/causaltwin/index.html`),
 `tests/test_optimize.py`, `tests/test_api.py`, `scripts/audit_certificate.py`,
 `scripts/plot_certificate.py`, `README.md`, `SPEC.md`, this file, the raw audit
 `docs/certification.json`, and the τ-sweep plot `docs/certification-sweep.svg`.

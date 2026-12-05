@@ -39,11 +39,16 @@ not a certificate.
 
 ## What does not work, stated up front
 
-- **Root-cause attribution localises sources, not faults.** It scores 60/60 when
-  the cause is a root, and **0 of 6,500** on Tennessee Eastman, where the labels
-  sit inside a 38-node strongly connected component.
-- **Discovery is cubic-ish and its precision breaks at 24 variables**; our own
-  12-channel plant is near the edge of the method, not comfortably inside it.
+- **Root-cause attribution answers with a shortlist inside a cycle.** It scores
+  60/60 when the cause is a root and 0.823 pooled on causRCA. On Tennessee Eastman
+  - labels inside a 38-node SCC - a pre-registered onset window plus the SCC rule
+  reaches **88 top-1 of 6,500 (1.35%)**, 1,606 top-3 and 1,801 shortlists,
+  carried almost entirely by step faults; nine of thirteen families still fail.
+- **Discovery is cubic-ish and its precision needs help above ~12 variables.**
+  At `pc_alpha = 0.05` median precision is 0.792 at 12 variables and 0.731 at 24.
+  Benjamini-Hochberg on the MCI p-values raises that to 0.880 and 0.884 at no
+  time cost, but it deletes true edges when a real edge's |partial correlation|
+  is near 0.10, so it ships opt-in rather than on.
 - **The certificate is prior art** (Vincent, Feldman & Schwager, IEEE T-RO 2024,
   arXiv:2309.10874). What that work does not do is propose the candidates.
 - **A deployment needs two things we cannot supply**: a designed excitation
