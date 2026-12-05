@@ -5562,6 +5562,7 @@ section:not(#graph)>.section-head:before,.site-footer>.section-head:before{conte
       model.risk = data.risk;
       model.tau = data.tau;
       if (data.actuators) model.valve = data.actuators.valve_pos;
+      if (data.ranges) model.ranges = data.ranges;
       paint();
       window.ctPage.mark('state', true);
     }).catch(function () {
@@ -5628,6 +5629,13 @@ section:not(#graph)>.section-head:before,.site-footer>.section-head:before{conte
       timer = setTimeout(function () {
         var value = parseFloat(input.value.replace(/[^0-9.\-]/g, ''));
         if (!isFinite(value)) return;
+        // Typing produces intermediate values ("6" on the way to "65"). Asking
+        // the API for one outside the admissible envelope is a 422 by design, so
+        // do not ask until the value is inside it.
+        if (model.ranges && model.ranges.valve_pos) {
+          var r = model.ranges.valve_pos;
+          if (value < r[0] || value > r[1]) return;
+        }
         var seq = ++sequence;
         request('/whatif', {
           method: 'POST',
