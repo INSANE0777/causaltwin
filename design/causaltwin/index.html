@@ -5645,7 +5645,15 @@ section:not(#graph)>.section-head:before,.site-footer>.section-head:before{conte
           if (seq !== sequence) return;
           down = false;
           if (res.final_risk != null) {
-            model.whatif = res.final_risk;
+            // The what-if is a different estimator from the recommendation's
+            // forecast (24 ensemble draws vs the search's 200), so asking it for
+            // the action already on the card would show a second, slightly
+            // different prediction for the same move. Keep the card's number
+            // until the setpoint actually differs from it.
+            var rec = model.rec && model.rec.action;
+            var same = rec && rec.valve_pos != null &&
+                       Math.abs(rec.valve_pos - value) < 0.01;
+            if (!same) model.whatif = res.final_risk;
             applyDeck();
           }
           paintChip();
