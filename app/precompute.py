@@ -47,8 +47,11 @@ from core.optimize import (ACTUATORS, ALPHA, DELTA, ENVELOPE, FWER, GRID,
 
 ROOT = Path(__file__).resolve().parents[1]
 CALIB = ROOT / "calib.json"
-CACHE_PATH = Path(os.environ.get("CAUSALTWIN_CACHE",
-                                 ROOT / "cache" / "startup.pkl"))
+# Vercel's filesystem is read-only except /tmp, so the cache moves there on its
+# own rather than depending on an environment variable being remembered.
+_DEFAULT_CACHE = (Path("/tmp/causaltwin") / "startup.pkl"
+                  if os.environ.get("VERCEL") else ROOT / "cache" / "startup.pkl")
+CACHE_PATH = Path(os.environ.get("CAUSALTWIN_CACHE", _DEFAULT_CACHE))
 CACHE_HEADER = "causaltwin-cache"
 # Bump when the payload layout changes; the fingerprint covers it, so an old
 # file is a rebuild rather than an unpickling surprise.

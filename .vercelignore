@@ -1,0 +1,10 @@
+.venv
+node_modules
+data
+cache
+assets/*.mp4
+.git
+.pytest_cache
+docs
+scripts
+tests
