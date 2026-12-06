@@ -12,6 +12,10 @@ A causal digital twin that finds the cheapest change which stops a machine faili
 uv run uvicorn app.api:app --port 8010
 ```
 
+Live: **https://causaltwin-insane0777s-projects.vercel.app** — the same app on
+Vercel. The first request after the instance sleeps rebuilds the startup cache
+(~20 s) and then answers; later requests are milliseconds.
+
 One page, one API. `/` and `/twin` serve the same file:
 
 - The page shows the causal graph, the what-if input, the recommendation and the two-clone `Apply` result; every figure is served by `/state`, `/recommend`, `/whatif` or `/apply`.
