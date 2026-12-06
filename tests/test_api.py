@@ -469,10 +469,15 @@ def test_explain_is_outside_the_decision_path(client):
 
 def test_explain_falls_back_to_a_template_without_a_key(client, monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("RIVER_API_KEY", raising=False)
     body = client.post("/explain", json={}).json()
     assert body["source"] == "template"
-    assert "ceiling" in body["text"]
+    assert body["model"] is None
+    assert "exceedances" in body["text"]
     assert "%" in body["text"]
+    # the template must quote the certificate, not paraphrase it
+    rec = client.post("/recommend", json={}).json()
+    assert str(rec["n"]) in body["text"]
 
 def test_a_failed_search_reports_abstain_not_503(client, monkeypatch):
     # A sensor loss can leave the fitted model with no range for an actuator.
