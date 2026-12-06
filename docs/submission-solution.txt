@@ -1,0 +1,100 @@
+CAUSALTWIN - PROPOSED SOLUTION
+Paste-ready text. Every number below is reproducible from the repository.
+
+
+================================================================
+SHORT (~60 words)
+================================================================
+
+CausalTwin finds the cheapest control change that keeps failure risk under an
+operator's ceiling at 95% confidence, proves it by applying it to a digital
+twin, and abstains when nothing can be certified. At the demo state it
+recommends a Rs.10 valve move that takes risk from 26.2% to 10.1% against a
+30% ceiling - certified at 2.01% from 2 of 311 rollouts.
+
+
+================================================================
+MEDIUM (~160 words)
+================================================================
+
+CausalTwin answers the question a dashboard cannot: which single change is the
+cheapest that gets risk under my ceiling, and can you prove it before I make it?
+
+The system recovers a causal graph from 3,000 steps of sensor data (PCMCI+,
+0.9 s), fits a structural model on the recovered parents, and screens candidate
+actuator moves. The model only proposes - a separate certifier rolls each
+candidate forward 120 steps on 311 plant rollouts and forms a Clopper-Pearson
+upper bound with Holm correction across the six candidates. If nothing clears
+the ceiling, the system returns ABSTAIN rather than the least-bad option.
+
+At the demo state: risk 26.2%, ceiling 30%, recommendation valve 55 -> 65 for
+Rs.10, certified at p_upper 2.01%. Pressing Apply runs the same 120 steps on two
+plant clones and realises 10.2%.
+
+The correlation-only baseline opens the valve to 100, costs Rs.45 (4.5x), and
+realises 0.006% - lower on outcome, but its number is a model forecast, not a
+certificate. The claim is minimality, not safety.
+
+
+================================================================
+LONG (~320 words)
+================================================================
+
+Problem.
+Plants collect sensor data continuously but choose maintenance interventions by
+intuition or correlation. A model that says "vibration correlates with failure"
+recommends slowing the pump - an expensive fix for a symptom. Existing tools
+forecast risk; none price the intervention, and none refuse when they cannot
+certify one.
+
+Solution.
+CausalTwin recovers a causal graph from 3,000 stationary sensor steps (PCMCI+,
+16 edges, 0.9 s), fits a sparse structural model on the recovered parents, and
+asks a different question: which single actuator move is the cheapest that keeps
+failure risk under the operator's ceiling at 95% confidence?
+
+The architecture is deliberately split. The proposer ranks candidate actions
+using the model's forecast. The certifier is separate: it deep-copies the plant,
+rolls each candidate forward 120 steps 311 times, and forms a one-sided
+Clopper-Pearson bound with Holm correction across the six screened candidates.
+The model can never issue a certificate, and the certifier never proposes. When
+no candidate clears the ceiling the system returns ABSTAIN and disables Apply.
+
+At the demo state: risk 26.2%, ceiling 30%, recommendation valve 55 -> 65 for
+Rs.10, certificate p_upper 2.01% (2 of 311 rollouts, m = 6). Apply runs the same
+steps on two plant clones and realises 10.2%, against the correlation-only
+baseline's Rs.45 and 0.0060%. The baseline is lower on outcome; our claim is the
+cheapest certified action, not the safest.
+
+What is measured.
+0 of 20 independent states produced a false certificate; the bound covered the
+fresh-validation estimate on 19 of 20. On causRCA's 100 real labelled faults our
+attribution reaches pooled MAP@3 0.823 against their published 0.753. 144 tests,
+reproducible from a clean clone.
+
+What is not claimed.
+The statistical certificate is prior art (Vincent et al., T-RO 2024); what is
+new is the measurement that the proposer, not the certifier, sets the price of a
+decision. Discovery holds to roughly 24 variables; attribution answers with a
+shortlist inside a cycle.
+
+
+================================================================
+OPTIONAL: ONE-LINE TITLE
+================================================================
+
+CausalTwin - the cheapest control change that provably clears a risk ceiling.
+
+
+================================================================
+OPTIONAL: THE EXPLAINER (only if the form asks about LLM use)
+================================================================
+
+POST /explain renders the finished recommendation as two sentences of plain
+English. It is outside the decision path: the four decision modules cannot
+import it, and a test parses their imports to enforce that. With no API key it
+answers from a deterministic template, so it never fails. Measured token usage:
+360 prompt + 58 completion = 418 tokens per explanation, one call per click,
+zero tokens in the decision path. Latency 1.15 s median; template mode under
+5 ms. Model: deepseek-ai/DeepSeek-V4.1-Flash-1017 via an OpenAI-compatible
+endpoint.
