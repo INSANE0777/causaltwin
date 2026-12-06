@@ -1,0 +1,69 @@
+TURNING ON THE EXPLAINER ON VERCEL
+Dashboard only. No terminal, no key in chat.
+
+
+1. ROTATE FIRST
+   ---------------------------------------------------------------
+   River dashboard -> API keys -> create a new key.
+   Delete rv_y8goF7ioj... (the one pasted in chat).
+   Copy the new key now; you will not see it again.
+
+
+2. ADD THE THREE VARIABLES
+   ---------------------------------------------------------------
+   Vercel -> project "causaltwin" -> Settings -> Environment Variables
+
+   Name              Value
+   ----------------  ----------------------------------------------
+   RIVER_API_KEY     <the new key>
+   RIVER_BASE_URL    https://api.river.ai/v1
+   RIVER_MODEL       deepseek-ai/DeepSeek-V4.1-Flash-1017
+
+   For each one, set Environment = Production only.
+   Do not tick Preview or Development: a preview deploy would spend
+   tokens on every push, and Preview URLs are public.
+
+
+3. REDEPLOY
+   ---------------------------------------------------------------
+   Deployments -> the newest one -> ... menu -> Redeploy.
+   Environment variables are read at build/start, so an existing
+   deployment will not pick them up on its own. Redeploy takes ~1 min.
+
+
+4. VERIFY
+   ---------------------------------------------------------------
+   Open in a browser:
+   https://causaltwin-insane0777s-projects.vercel.app/
+
+   Wait for the chip to read LIVE.
+   Scroll to "The recommendation".
+   Click "Explain this decision".
+
+   You want a two-sentence paragraph ~37 words long.
+   If it reads like "Certified at 2.01%, from 2 exceedances in 311 rollouts
+   across 6 candidates. Setting pump_rpm 2100, valve_pos 65 costs 10..."
+   that is the TEMPLATE, not the model - the variables did not land.
+
+
+5. IF IT STILL SAYS TEMPLATE
+   ---------------------------------------------------------------
+   Check, in this order:
+   - the names are exactly RIVER_API_KEY / RIVER_BASE_URL / RIVER_MODEL
+     (a typo silently falls back to the template, by design)
+   - the values have no trailing space and no quotes
+   - you redeployed AFTER saving the variables
+   - the variables are on Production, and you opened the production
+     alias (not a preview URL)
+
+   A wrong key, a wrong base URL, a rate limit or no network all fall
+   back to the template. The endpoint never errors and the page never
+   breaks - you just get the deterministic paragraph instead.
+
+
+WHAT DOES NOT CHANGE
+   ---------------------------------------------------------------
+   /recommend, /apply, /state, /graph, /whatif are untouched.
+   The recommendation, the certificate and every number stay identical.
+   Deleting the key returns the site to template mode with no other
+   effect.
