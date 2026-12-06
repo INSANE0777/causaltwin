@@ -5,7 +5,7 @@ Dashboard only. No terminal, no key in chat.
 1. ROTATE FIRST
    ---------------------------------------------------------------
    River dashboard -> API keys -> create a new key.
-   Delete rv_y8goF7ioj... (the one pasted in chat).
+   Delete the key that was pasted in chat (the one starting rv_).
    Copy the new key now; you will not see it again.
 
 
