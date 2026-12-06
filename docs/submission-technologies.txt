@@ -1,0 +1,86 @@
+CAUSALTWIN - TECHNOLOGIES USED
+Paste-ready. Everything below is in the repository and runs from a clean clone.
+
+
+----------------------------------------------------------------
+SHORT FORM (one line each, for a field with a limit)
+----------------------------------------------------------------
+
+Python 3.12 - tigramite 5.2.10.1 (PCMCI+, LPCMCI causal discovery) -
+NumPy, SciPy (structural regression, Clopper-Pearson bound) - FastAPI +
+Uvicorn - vanilla JavaScript and inline SVG (no framework, no build step) -
+pytest (144 tests) - uv (environment and lockfile) - Git / GitHub.
+
+
+----------------------------------------------------------------
+FULL LIST, GROUPED
+----------------------------------------------------------------
+
+LANGUAGE
+  Python 3.12 (backend, models, experiments)
+  JavaScript (ES5-level, no transpiler) and inline SVG (front end)
+
+CAUSAL INFERENCE / MODELLING
+  tigramite 5.2.10.1
+    PCMCI+          directed graph recovery from time series
+    LPCMCI          latent-confounder contrast (PAG, bidirected edges)
+    ParCorr         conditional independence test
+  NumPy 2.5.5       arrays, linear algebra, the plant simulator
+  SciPy             least squares, Fisher exact test, Beta inverse for the
+                    Clopper-Pearson bound, optimisation utilities
+  Custom (ours)     structural VAR fitted per variable on recovered parents,
+                    50-resample bootstrap over regression rows,
+                    do() by equation deletion, 120-step ensemble rollout,
+                    Holm step-down correction, exact binomial design search
+
+BACKEND
+  FastAPI           /state /graph /whatif /recommend /apply /explain
+  Uvicorn           ASGI server
+  Pydantic          request validation, extra fields forbidden
+  pickle + SHA-256  fingerprint-keyed startup cache; a stale cache rebuilds
+                    instead of serving yesterday's numbers
+  urllib (stdlib)   the optional explainer call, so no extra dependency
+  joblib            pulled in by tigramite at import time
+
+FRONT END
+  Hand-written HTML, CSS and JavaScript - no React, no Tailwind, no bundler
+  Inline SVG          the causal graph, the dotted display type, the masks
+  Lenis (vendored)    smooth scrolling
+  CSS custom props    one token set for colour, type and spacing
+  Fetch API           /state, /graph, /recommend, /whatif, /apply, /explain
+  Service-free       the page also opens from file:// with a baked snapshot
+
+OPTIONAL LANGUAGE MODEL (explainer only)
+  Any OpenAI-compatible endpoint
+  Configured here with deepseek-ai/DeepSeek-V4.1-Flash-1017 via
+  https://api.river.ai/v1, temperature 0, 360 prompt + 58 completion tokens
+  per explanation
+  Never in the decision path: the four decision modules cannot import it,
+  and with no key the endpoint answers from a deterministic template
+
+TESTING / TOOLING
+  pytest            144 tests, including tests that assert the plant's trace
+                    hashes are unchanged and that the optimiser never imports
+                    the simulator
+  uv                dependency resolution, lockfile, reproducible installs
+  Git / GitHub      version control, history preserved across the build
+
+DATA
+  Synthetic plant    our own 12-channel simulator with a known causal graph
+  causRCA            real CNC lathe benchmark, Apache-2.0
+  Tennessee Eastman  Rieth et al. 2017, Harvard Dataverse
+
+INFRASTRUCTURE
+  None. Single process, CPU only, no GPU, no database, no cloud service.
+  Startup is 1.6 s from cache (13.7 s cold); one decision is ~13 s;
+  /apply is 2.9 ms.
+
+
+----------------------------------------------------------------
+WHAT WE DELIBERATELY DID NOT USE
+----------------------------------------------------------------
+
+  No GPU, no neural network, no fine-tuning, no vector database,
+  no RAG pipeline, no agent framework, no database, no cloud inference
+  in the decision path. The certificate is a finite-sample binomial bound,
+  not a model's opinion, and a language model cannot issue one.
