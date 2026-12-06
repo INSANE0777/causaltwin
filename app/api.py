@@ -33,7 +33,7 @@ import threading
 import time
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict
@@ -348,14 +348,17 @@ def recommend() -> dict:
 
 
 @app.post("/explain")
-def explain_endpoint() -> dict:
+def explain_endpoint(request: Request) -> dict:
     """Plain English for the finished recommendation. Never part of the decision."""
     if CACHE.rec is None:
         raise HTTPException(503, "no recommendation yet")
     from app import explain as explain_mod
 
     state = {"risk": float(CACHE.row["failure_risk"]), "tau": TAU}
-    return explain_mod.explain(_rec_json(CACHE.rec), state)
+    forwarded = request.headers.get("x-forwarded-for", "")
+    caller = (forwarded.split(",")[0].strip()
+              or (request.client.host if request.client else "anonymous"))
+    return explain_mod.explain(_rec_json(CACHE.rec), state, caller=caller)
 
 
 @app.post("/apply")

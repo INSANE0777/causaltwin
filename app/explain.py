@@ -15,17 +15,40 @@ Two modes, and the page does not depend on either:
 `OPENAI_BASE_URL` (default `https://api.openai.com/v1`) and `OPENAI_MODEL`
 (default `gpt-4o-mini`) point it at any compatible server, including a local
 one.  The call uses `urllib` so the dependency list does not grow.
+
+Spam costs nothing to refuse.  Three gates sit in front of the model, and any
+one of them degrades to the template rather than to an error:
+
+* the fact sheet is hashed and cached, so the same recommendation asked twice
+  is answered from memory without a call;
+* each caller gets `PER_IP_MAX` model calls per `WINDOW_S`, the rest served
+  from the template;
+* the process keeps a `MODEL_PER_HOUR` budget, which a serverless instance
+  resets when it is recycled - a speed bump, not a quota system.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import threading
+import time
 import urllib.error
 import urllib.request
 
 TIMEOUT_S = 8.0
 MAX_TOKENS = 220
+
+WINDOW_S = 60.0          # per-caller window
+PER_IP_MAX = 8           # model calls per caller per window
+MODEL_PER_HOUR = 200     # per-process budget
+CACHE_MAX = 64           # distinct fact sheets remembered
+
+_LOCK = threading.Lock()
+_CACHE: dict[str, dict] = {}          # facts hash -> response
+_HITS: dict[str, list[float]] = {}    # caller -> recent call times
+_BUDGET = {"hour": -1, "count": 0}
 
 SYSTEM = (
     "You explain a control decision to a plant engineer. Use only the numbers "
@@ -129,13 +152,50 @@ def _request(f: dict) -> str:
     return str(payload["choices"][0]["message"]["content"]).strip()
 
 
-def explain(rec: dict, state: dict) -> dict:
+def _allowed(caller: str) -> str | None:
+    """None when the caller may spend a call, else the reason it may not."""
+    now = time.monotonic()
+    hour = int(time.time() // 3600)
+    with _LOCK:
+        if _BUDGET["hour"] != hour:
+            _BUDGET["hour"], _BUDGET["count"] = hour, 0
+        if _BUDGET["count"] >= MODEL_PER_HOUR:
+            return "budget"
+        hits = [t for t in _HITS.get(caller, []) if now - t < WINDOW_S]
+        if len(hits) >= PER_IP_MAX:
+            _HITS[caller] = hits
+            return "rate"
+        hits.append(now)
+        _HITS[caller] = hits
+        _BUDGET["count"] += 1
+        return None
+
+
+def explain(rec: dict, state: dict, caller: str = "anonymous") -> dict:
     """Return `{text, source, model}`, never raising."""
     f = facts(rec, state)
+
+    # The same recommendation produces the same paragraph: answer from memory.
+    key = hashlib.sha256(
+        json.dumps(f, sort_keys=True).encode("utf-8")).hexdigest()
+    with _LOCK:
+        hit = _CACHE.get(key)
+    if hit is not None:
+        return {**hit, "cached": True}
+
+    reason = _allowed(caller)
+    if reason is not None:
+        return {"text": template(f), "source": "template",
+                "model": None, "reason": reason}
+
     try:
         text = _request(f)
-        return {"text": text, "source": "model",
-                "model": _settings()[2]}
+        answer = {"text": text, "source": "model", "model": _settings()[2]}
+        with _LOCK:
+            if len(_CACHE) >= CACHE_MAX:
+                _CACHE.pop(next(iter(_CACHE)))
+            _CACHE[key] = answer
+        return answer
     except Exception as error:  # no key, no network, bad response: same answer
         return {"text": template(f), "source": "template",
                 "model": None, "reason": type(error).__name__}
