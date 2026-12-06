@@ -28,6 +28,7 @@ use fixed seeds; /apply clones the same plant state each call.
 from __future__ import annotations
 
 import copy
+import os
 import threading
 import time
 from pathlib import Path
@@ -90,9 +91,15 @@ def _build() -> None:
         if built is None:
             return
         oracle, discovery_rows = built
-        threading.Thread(target=_finish_warm,
-                         args=(oracle, discovery_rows, key),
-                         name="causaltwin-warm", daemon=True).start()
+        if os.environ.get("VERCEL"):
+            # A serverless instance freezes the moment the response is sent, so
+            # a daemon thread would never finish. Pay the cost in this request:
+            # the 300 s ceiling covers it, and later requests hit /tmp.
+            _finish_warm(oracle, discovery_rows, key)
+        else:
+            threading.Thread(target=_finish_warm,
+                             args=(oracle, discovery_rows, key),
+                             name="causaltwin-warm", daemon=True).start()
 
     precompute.load_or_build(CACHE, partial)
 
