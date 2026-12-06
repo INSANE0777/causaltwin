@@ -63,6 +63,17 @@ curl -s -X POST http://127.0.0.1:8010/explain
 the exception class, never the message - a failed call must not leak a key or a
 URL into a log.
 
+## On the page
+
+The recommendation block carries an **Explain this decision** link. It appears
+only while the chip reads `LIVE` - in `SNAPSHOT` and `STALE` the page is showing
+figures it cannot re-verify, so the explainer stays hidden. Clicking it replaces
+the one-line summary in place with the paragraph and removes the link, so nothing
+below shifts by more than the paragraph's own height.
+
+If the request fails, the link reads `explainer unavailable` for two seconds and
+returns. The recommendation is untouched either way.
+
 ## What it is allowed to say
 
 Only the numbers in `facts()`: risk now, ceiling, the action, its cost, the

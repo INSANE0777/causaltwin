@@ -29,17 +29,18 @@ MAX_TOKENS = 220
 
 SYSTEM = (
     "You explain a control decision to a plant engineer. Use only the numbers "
-    "given; never invent, round differently, or derive a new one. Three "
-    "sentences, plain declarative English, no marketing, no exclamation marks, "
-    "no bullet points.\n"
-    "Sentence 1: risk now, the ceiling, and the action with its cost.\n"
-    "Sentence 2: the certificate - p_upper percent, from `exceedances` "
+    "given; never invent, round differently, or derive a new one. "
+    "Two sentences, at most 45 words, plain declarative English, no marketing, "
+    "no exclamation marks, no bullet points.\n"
+    "Do not repeat the current risk or the ceiling: the reader can already see "
+    "them beside this text.\n"
+    "Sentence 1: the certificate - p_upper percent, from `exceedances` "
     "exceedances in `rollouts` rollouts across `candidates` candidates.\n"
-    "Sentence 3: the model forecast and what the correlation-only baseline "
-    "costs for the same standard.\n"
-    "Never write 'times lower' or 'times cheaper'; say the baseline costs X "
-    "against Y. If status is ABSTAIN, say plainly that nothing was certified "
-    "and do not name an action."
+    "Sentence 2: the action and its cost, then what the correlation-only "
+    "baseline spends for the same standard.\n"
+    "Never write 'times lower' or 'times cheaper'; compare by what each costs. "
+    "If status is ABSTAIN, say plainly that nothing was certified and do not "
+    "name an action."
 )
 
 
@@ -83,12 +84,11 @@ def template(f: dict) -> str:
     move = f["action"]
     parts = ", ".join(f"{k} {v:g}" for k, v in sorted(move.items()))
     return (
-        f"Risk is {f['risk_now_pct']}% now and the ceiling is {f['ceiling_pct']}%. "
-        f"Setting {parts} costs {f['cost']:g} and is certified at "
-        f"{f['p_upper_pct']}%, from {f['exceedances']} exceedances in "
-        f"{f['rollouts']} rollouts across {f['candidates']} candidates. "
-        f"The model forecasts {f['predicted_pct']}%; the correlation-only "
-        f"baseline spends {f['baseline_cost']:g} for the same certified standard."
+        f"Certified at {f['p_upper_pct']}%, from {f['exceedances']} exceedances in "
+        f"{f['rollouts']} rollouts across {f['candidates']} candidates. Setting "
+        f"{parts} costs {f['cost']:g}, and the model forecasts "
+        f"{f['predicted_pct']}%. The correlation-only baseline spends "
+        f"{f['baseline_cost']:g} for the same certified standard."
     )
 
 
