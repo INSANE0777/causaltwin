@@ -17,6 +17,14 @@ One page, one API. `/` and `/twin` serve the same file:
 - The page shows the causal graph, the what-if input, the recommendation and the two-clone `Apply` result; every figure is served by `/state`, `/recommend`, `/whatif` or `/apply`.
 - The static text in the file is only the `SNAPSHOT` fallback for `file://` and a dead API, and it carries the same numbers.
 
+An optional `POST /explain` renders the finished decision as three sentences.
+It is **outside the decision path** — `core/optimize.py`, `core/model.py`,
+`core/discover.py` and `app/precompute.py` never import it, asserted by a test
+that parses their imports — and with no key set it answers from a deterministic
+template, so the endpoint never fails and nothing here depends on it. Configure
+any OpenAI-compatible server with `OPENAI_API_KEY`/`OPENAI_BASE_URL`/`OPENAI_MODEL`
+or the `RIVER_*` equivalents; see `docs/explain.md`.
+
 ---
 
 ## What it does

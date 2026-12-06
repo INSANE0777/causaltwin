@@ -340,6 +340,17 @@ def recommend() -> dict:
     return _rec_json(CACHE.rec)
 
 
+@app.post("/explain")
+def explain_endpoint() -> dict:
+    """Plain English for the finished recommendation. Never part of the decision."""
+    if CACHE.rec is None:
+        raise HTTPException(503, "no recommendation yet")
+    from app import explain as explain_mod
+
+    state = {"risk": float(CACHE.row["failure_risk"]), "tau": TAU}
+    return explain_mod.explain(_rec_json(CACHE.rec), state)
+
+
 @app.post("/apply")
 def apply_endpoint(body: ApplyBody | None = None) -> dict:
     started = time.perf_counter()

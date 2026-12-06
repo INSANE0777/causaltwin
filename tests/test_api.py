@@ -450,6 +450,30 @@ def test_startup_reports_certification_timings(client):
         assert state["timings"][key] >= 0.0
 
 
+def test_explain_is_outside_the_decision_path(client):
+    import ast
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    for name in ("core/optimize.py", "core/model.py", "core/discover.py",
+                 "app/precompute.py"):
+        tree = ast.parse((root / name).read_text(encoding="utf-8"))
+        imported = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imported.update(a.name for a in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                imported.add(node.module)
+        assert not any("explain" in m for m in imported), f"{name} imports the explainer"
+
+
+def test_explain_falls_back_to_a_template_without_a_key(client, monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    body = client.post("/explain", json={}).json()
+    assert body["source"] == "template"
+    assert "ceiling" in body["text"]
+    assert "%" in body["text"]
+
 def test_a_failed_search_reports_abstain_not_503(client, monkeypatch):
     # A sensor loss can leave the fitted model with no range for an actuator.
     # That is a "cannot answer", not a server error: the page has an ABSTAIN
