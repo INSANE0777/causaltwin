@@ -1,0 +1,89 @@
+YOUTUBE UPLOAD — PASTE-READY
+CausalTwin demo. Plain language; no jargon in the title.
+
+
+================================================================
+TITLES  (pick one; all readable with no engineering background)
+================================================================
+
+1.  This AI finds the CHEAPEST fix before a machine fails — and refuses to guess
+
+2.  It says: open this valve, it costs 10 rupees, and I'm 98% sure it works
+
+3.  The cheapest way to stop a machine failing — proven before you touch it
+
+4.  Most AI warns you. This one tells you the cheapest way out.
+
+Recommended: 1. It carries the claim and the honesty in one line.
+
+
+================================================================
+DESCRIPTION  (paste as-is)
+================================================================
+
+Most systems that watch a factory can tell you something is going wrong.
+Almost none can tell you the cheapest thing to do about it — or how sure they are.
+
+This one can.
+
+A machine is drifting toward failure. Its risk is 26.2%. The limit is 30%.
+The system looks at every lever it could pull and finds the cheapest one that
+brings the risk under the limit — here, opening a valve a little, for 10 rupees.
+Then it does something unusual: it proves it, before anyone touches the machine.
+
+It runs the change 311 times on a copy of the plant. Only 2 of those runs end
+above the limit. That gives it a 2.01% chance of being wrong — well inside the
+5% it promised. Only then does it recommend the change.
+
+Press "Apply" and it actually performs it on a copy of the plant and reports
+what really happened: 10.2%. The prediction held.
+
+And when no cheap fix can be proven? It says so, and refuses to recommend
+anything. A confident guess is worse than an honest "I can't prove this."
+
+The comparison is the point. A system that only looks at what usually happens
+together opens the valve all the way, spends 4.5 times more, and can never say
+how sure it is. This one stops exactly where the risk is low enough.
+
+The claim is the cheapest proven fix — not the safest possible outcome.
+That difference is the whole idea.
+
+00:00  The problem in one number
+00:15  The recommendation
+00:35  Applying it and seeing the real result
+00:55  Why it can refuse
+
+Built for the SpectoV National Hackathon, AI track.
+
+
+================================================================
+TAGS  (comma separated)
+================================================================
+
+predictive maintenance, machine failure, digital twin, cheapest fix,
+factory AI, industrial AI, risk prediction, explainable AI, hackathon,
+causal inference, what-if simulation, maintenance cost
+
+
+================================================================
+FIRST TWO LINES MATTER MOST
+================================================================
+
+YouTube shows roughly the first 100 characters before "more". Yours:
+
+"Most systems that watch a factory can tell you something is going wrong.
+Almost none can tell you the cheapest thing to do about it — or how sure they are."
+
+That reads as a story, not a product page, which is what keeps someone watching.
+
+
+================================================================
+IF YOU WANT A SHORTER VERSION (Shorts / LinkedIn)
+================================================================
+
+A machine is heading for failure. This system found the cheapest fix — a 10
+rupee valve adjustment — and proved it 311 times before recommending it.
+2 of those runs went wrong. That is a 2.01% chance of being wrong, inside the
+5% it promised.
+
+Most AI warns you. This one tells you the cheapest way out.
